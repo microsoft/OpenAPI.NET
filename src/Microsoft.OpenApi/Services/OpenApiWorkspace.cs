@@ -661,7 +661,7 @@ namespace Microsoft.OpenApi
                 list = [];
                 anchors[anchorName] = list;
             }
-            if (!list.Contains(schema))
+            if (!list.Any(existing => ReferenceEquals(existing, schema)))
                 list.Add(schema);
         }
 
@@ -919,7 +919,7 @@ namespace Microsoft.OpenApi
         internal static IOpenApiSchema? ResolveSubSchema(IOpenApiSchema schema, string[] pathSegments, Stack<IOpenApiSchema> visitedSchemas)
         {
             // Prevent infinite recursion in case of circular references
-            if (visitedSchemas.Contains(schema))
+            if (visitedSchemas.Any(existing => ReferenceEquals(existing, schema)))
             {
                 if (schema is OpenApiSchemaReference openApiSchemaReference)
                     throw new InvalidOperationException($"Circular reference detected while resolving schema: {openApiSchemaReference.Reference.ReferenceV3}");

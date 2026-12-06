@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 
@@ -14,14 +12,6 @@ namespace Microsoft.OpenApi
     internal sealed class OpenApiSchemaEqualityComparer : IEqualityComparer<OpenApiSchema>
     {
         internal static readonly OpenApiSchemaEqualityComparer Instance = new();
-
-        private static readonly Type[] s_structuralTypes =
-        {
-            typeof(OpenApiSchema),
-            typeof(OpenApiDiscriminator),
-            typeof(OpenApiExternalDocs),
-            typeof(OpenApiXml)
-        };
 
         public bool Equals(OpenApiSchema? x, OpenApiSchema? y)
         {
@@ -35,8 +25,6 @@ namespace Microsoft.OpenApi
                 return 0;
             }
 
-            // Hash the scalar fields. Equal schemas necessarily share these values.
-            // Deliberately exclude recursive members so cyclic graphs remain safe.
             unchecked
             {
                 var hash = 17;
@@ -49,6 +37,8 @@ namespace Microsoft.OpenApi
                 hash = hash * 31 + (obj.Description?.GetHashCode() ?? 0);
                 hash = hash * 31 + (obj.Maximum?.GetHashCode() ?? 0);
                 hash = hash * 31 + (obj.Minimum?.GetHashCode() ?? 0);
+                hash = hash * 31 + (obj.ExclusiveMaximum?.GetHashCode() ?? 0);
+                hash = hash * 31 + (obj.ExclusiveMinimum?.GetHashCode() ?? 0);
                 hash = hash * 31 + (obj.MaxLength?.GetHashCode() ?? 0);
                 hash = hash * 31 + (obj.MinLength?.GetHashCode() ?? 0);
                 hash = hash * 31 + (obj.MultipleOf?.GetHashCode() ?? 0);
@@ -61,17 +51,14 @@ namespace Microsoft.OpenApi
             }
         }
 
-        private static bool AreEqual(
-            object? x,
-            object? y,
-            HashSet<ReferencePair> visited)
+        private static bool AreEqual(object? x, object? y, HashSet<ReferencePair> visited)
         {
             if (ReferenceEquals(x, y))
             {
                 return true;
             }
 
-            if (x is null || y is null || x.GetType() != y.GetType())
+            if (x is null || y is null)
             {
                 return false;
             }
@@ -81,40 +68,149 @@ namespace Microsoft.OpenApi
                 return JsonNode.DeepEquals(xNode, yNode);
             }
 
-            // Extensions do not define a structural equality contract.
             if (x is IOpenApiExtension || y is IOpenApiExtension)
             {
                 return ReferenceEquals(x, y);
             }
 
-            // Track reference pairs before traversing schemas or collections.
-            // This prevents recursive schema graphs from causing stack overflows.
-            if (!x.GetType().IsValueType &&
-                !visited.Add(new ReferencePair(x, y)))
+            if (!x.GetType().IsValueType && !visited.Add(new ReferencePair(x, y)))
             {
                 return true;
             }
 
-            // Non-OpenApiSchema implementations are reference holders. Their getters
-            // may resolve references against a document or have side effects.
-            // Concrete OpenApiSchema instances continue to structural comparison below.
-            if ((x is IOpenApiSchema || y is IOpenApiSchema) &&
-                (x is not OpenApiSchema || y is not OpenApiSchema))
+            if (x is OpenApiSchema leftSchema && y is OpenApiSchema rightSchema)
             {
-                return ReferenceEquals(x, y);
-            }
-
-            if (x is IDictionary xDictionary && y is IDictionary yDictionary)
-            {
-                if (xDictionary.Count != yDictionary.Count)
+                // Derived types may add state that this comparer cannot inspect safely.
+                if (leftSchema.GetType() != typeof(OpenApiSchema) ||
+                    rightSchema.GetType() != typeof(OpenApiSchema))
                 {
                     return false;
                 }
 
-                foreach (DictionaryEntry entry in xDictionary)
+                return AreEqual(leftSchema.Title, rightSchema.Title, visited) &&
+                    AreEqual(leftSchema.Schema, rightSchema.Schema, visited) &&
+                    AreEqual(leftSchema.Id, rightSchema.Id, visited) &&
+                    AreEqual(leftSchema.Comment, rightSchema.Comment, visited) &&
+                    AreEqual(leftSchema.Vocabulary, rightSchema.Vocabulary, visited) &&
+                    AreEqual(leftSchema.DynamicRef, rightSchema.DynamicRef, visited) &&
+                    AreEqual(leftSchema.DynamicAnchor, rightSchema.DynamicAnchor, visited) &&
+                    AreEqual(leftSchema.Definitions, rightSchema.Definitions, visited) &&
+                    AreEqual(leftSchema.Anchor, rightSchema.Anchor, visited) &&
+                    AreEqual(leftSchema.ExclusiveMaximum, rightSchema.ExclusiveMaximum, visited) &&
+                    AreEqual(leftSchema.ExclusiveMinimum, rightSchema.ExclusiveMinimum, visited) &&
+                    AreEqual(leftSchema.Type, rightSchema.Type, visited) &&
+                    AreEqual(leftSchema.Const, rightSchema.Const, visited) &&
+                    AreEqual(leftSchema.Format, rightSchema.Format, visited) &&
+                    AreEqual(leftSchema.Description, rightSchema.Description, visited) &&
+                    AreEqual(leftSchema.Maximum, rightSchema.Maximum, visited) &&
+                    AreEqual(leftSchema.Minimum, rightSchema.Minimum, visited) &&
+                    AreEqual(leftSchema.MaxLength, rightSchema.MaxLength, visited) &&
+                    AreEqual(leftSchema.MinLength, rightSchema.MinLength, visited) &&
+                    AreEqual(leftSchema.Pattern, rightSchema.Pattern, visited) &&
+                    AreEqual(leftSchema.MultipleOf, rightSchema.MultipleOf, visited) &&
+                    AreEqual(leftSchema.Default, rightSchema.Default, visited) &&
+                    AreEqual(leftSchema.ReadOnly, rightSchema.ReadOnly, visited) &&
+                    AreEqual(leftSchema.WriteOnly, rightSchema.WriteOnly, visited) &&
+                    AreEqual(leftSchema.AllOf, rightSchema.AllOf, visited) &&
+                    AreEqual(leftSchema.OneOf, rightSchema.OneOf, visited) &&
+                    AreEqual(leftSchema.AnyOf, rightSchema.AnyOf, visited) &&
+                    AreEqual(leftSchema.Not, rightSchema.Not, visited) &&
+                    AreEqual(leftSchema.Required, rightSchema.Required, visited) &&
+                    AreEqual(leftSchema.Items, rightSchema.Items, visited) &&
+                    AreEqual(leftSchema.MaxItems, rightSchema.MaxItems, visited) &&
+                    AreEqual(leftSchema.MinItems, rightSchema.MinItems, visited) &&
+                    AreEqual(leftSchema.UniqueItems, rightSchema.UniqueItems, visited) &&
+                    AreEqual(leftSchema.Contains, rightSchema.Contains, visited) &&
+                    AreEqual(leftSchema.MaxContains, rightSchema.MaxContains, visited) &&
+                    AreEqual(leftSchema.MinContains, rightSchema.MinContains, visited) &&
+                    AreEqual(leftSchema.Properties, rightSchema.Properties, visited) &&
+                    AreEqual(leftSchema.PatternProperties, rightSchema.PatternProperties, visited) &&
+                    AreEqual(leftSchema.MaxProperties, rightSchema.MaxProperties, visited) &&
+                    AreEqual(leftSchema.MinProperties, rightSchema.MinProperties, visited) &&
+                    AreEqual(leftSchema.AdditionalPropertiesAllowed, rightSchema.AdditionalPropertiesAllowed, visited) &&
+                    AreEqual(leftSchema.AdditionalProperties, rightSchema.AdditionalProperties, visited) &&
+                    AreEqual(leftSchema.Discriminator, rightSchema.Discriminator, visited) &&
+#pragma warning disable CS0618 // Type or member is obsolete
+                    AreEqual(leftSchema.Example, rightSchema.Example, visited) &&
+#pragma warning restore CS0618 // Type or member is obsolete
+                    AreEqual(leftSchema.Examples, rightSchema.Examples, visited) &&
+                    AreEqual(leftSchema.Enum, rightSchema.Enum, visited) &&
+                    AreEqual(leftSchema.UnevaluatedProperties, rightSchema.UnevaluatedProperties, visited) &&
+                    AreEqual(leftSchema.UnevaluatedPropertiesSchema, rightSchema.UnevaluatedPropertiesSchema, visited) &&
+                    AreEqual(leftSchema.ContentEncoding, rightSchema.ContentEncoding, visited) &&
+                    AreEqual(leftSchema.ContentMediaType, rightSchema.ContentMediaType, visited) &&
+                    AreEqual(leftSchema.ContentSchema, rightSchema.ContentSchema, visited) &&
+                    AreEqual(leftSchema.PropertyNames, rightSchema.PropertyNames, visited) &&
+                    AreEqual(leftSchema.DependentSchemas, rightSchema.DependentSchemas, visited) &&
+                    AreEqual(leftSchema.If, rightSchema.If, visited) &&
+                    AreEqual(leftSchema.Then, rightSchema.Then, visited) &&
+                    AreEqual(leftSchema.Else, rightSchema.Else, visited) &&
+                    AreEqual(leftSchema.ExternalDocs, rightSchema.ExternalDocs, visited) &&
+                    AreEqual(leftSchema.Deprecated, rightSchema.Deprecated, visited) &&
+                    AreEqual(leftSchema.Xml, rightSchema.Xml, visited) &&
+                    AreEqual(leftSchema.Extensions, rightSchema.Extensions, visited) &&
+                    AreEqual(leftSchema.UnrecognizedKeywords, rightSchema.UnrecognizedKeywords, visited) &&
+                    AreEqual(leftSchema.Metadata, rightSchema.Metadata, visited) &&
+                    AreEqual(leftSchema.DependentRequired, rightSchema.DependentRequired, visited) &&
+                    leftSchema.IsExclusiveMaximum == rightSchema.IsExclusiveMaximum &&
+                    leftSchema.IsExclusiveMinimum == rightSchema.IsExclusiveMinimum &&
+                    leftSchema.WasConstExplicitlySet == rightSchema.WasConstExplicitlySet;
+            }
+
+            if (x is OpenApiDiscriminator leftDiscriminator && y is OpenApiDiscriminator rightDiscriminator)
+            {
+                return AreEqual(leftDiscriminator.PropertyName, rightDiscriminator.PropertyName, visited) &&
+                    AreEqual(leftDiscriminator.Mapping, rightDiscriminator.Mapping, visited) &&
+                    AreEqual(leftDiscriminator.Extensions, rightDiscriminator.Extensions, visited) &&
+                    AreEqual(leftDiscriminator.DefaultMapping, rightDiscriminator.DefaultMapping, visited);
+            }
+
+            if (x is OpenApiExternalDocs leftDocs && y is OpenApiExternalDocs rightDocs)
+            {
+                return AreEqual(leftDocs.Description, rightDocs.Description, visited) &&
+                    AreEqual(leftDocs.Url, rightDocs.Url, visited) &&
+                    AreEqual(leftDocs.Extensions, rightDocs.Extensions, visited);
+            }
+
+            if (x is OpenApiXml leftXml && y is OpenApiXml rightXml)
+            {
+                return AreEqual(leftXml.Name, rightXml.Name, visited) &&
+                    AreEqual(leftXml.Namespace, rightXml.Namespace, visited) &&
+                    AreEqual(leftXml.Prefix, rightXml.Prefix, visited) &&
+                    AreEqual(leftXml.NodeType, rightXml.NodeType, visited) &&
+                    AreEqual(leftXml.Extensions, rightXml.Extensions, visited);
+            }
+
+            if (x is IDictionary leftDictionary && y is IDictionary rightDictionary)
+            {
+                if (leftDictionary.Count != rightDictionary.Count)
                 {
-                    if (!yDictionary.Contains(entry.Key) ||
-                        !AreEqual(entry.Value, yDictionary[entry.Key], visited))
+                    return false;
+                }
+
+                foreach (DictionaryEntry entry in leftDictionary)
+                {
+                    var found = false;
+
+                    foreach (DictionaryEntry candidate in rightDictionary)
+                    {
+                        var keysEqual = entry.Key is string leftKey && candidate.Key is string rightKey
+                            ? StringComparer.Ordinal.Equals(leftKey, rightKey)
+                            : Equals(entry.Key, candidate.Key);
+
+                        if (keysEqual)
+                        {
+                            if (!AreEqual(entry.Value, candidate.Value, visited))
+                            {
+                                return false;
+                            }
+
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if (!found)
                     {
                         return false;
                     }
@@ -123,35 +219,34 @@ namespace Microsoft.OpenApi
                 return true;
             }
 
-            if (x is ISet<string> xSet && y is ISet<string> ySet)
+            if (x is ISet<string> leftSet && y is ISet<string> rightSet)
             {
-                return xSet.SetEquals(ySet);
+                return new HashSet<string>(leftSet, StringComparer.Ordinal).SetEquals(rightSet);
             }
 
-            if (x is IEnumerable xEnumerable && y is IEnumerable yEnumerable &&
-                x is not string)
+            if (x is IEnumerable leftEnumerable && y is IEnumerable rightEnumerable && x is not string && y is not string)
             {
-                var xEnumerator = xEnumerable.GetEnumerator();
-                var yEnumerator = yEnumerable.GetEnumerator();
+                var leftEnumerator = leftEnumerable.GetEnumerator();
+                var rightEnumerator = rightEnumerable.GetEnumerator();
 
                 try
                 {
                     while (true)
                     {
-                        var hasX = xEnumerator.MoveNext();
-                        var hasY = yEnumerator.MoveNext();
+                        var hasLeft = leftEnumerator.MoveNext();
+                        var hasRight = rightEnumerator.MoveNext();
 
-                        if (hasX != hasY)
+                        if (hasLeft != hasRight)
                         {
                             return false;
                         }
 
-                        if (!hasX)
+                        if (!hasLeft)
                         {
                             return true;
                         }
 
-                        if (!AreEqual(xEnumerator.Current, yEnumerator.Current, visited))
+                        if (!AreEqual(leftEnumerator.Current, rightEnumerator.Current, visited))
                         {
                             return false;
                         }
@@ -159,49 +254,12 @@ namespace Microsoft.OpenApi
                 }
                 finally
                 {
-                    (xEnumerator as IDisposable)?.Dispose();
-                    (yEnumerator as IDisposable)?.Dispose();
+                    (leftEnumerator as IDisposable)?.Dispose();
+                    (rightEnumerator as IDisposable)?.Dispose();
                 }
             }
 
-            var type = x.GetType();
-
-            if (!s_structuralTypes.Contains(type))
-            {
-                return x.Equals(y);
-            }
-
-            foreach (var property in GetComparableProperties(type))
-            {
-                if (!AreEqual(
-                    property.GetValue(x),
-                    property.GetValue(y),
-                    visited))
-                {
-                    return false;
-                }
-            }
-
-            if (x is OpenApiSchema leftSchema && y is OpenApiSchema rightSchema)
-            {
-                return leftSchema.IsExclusiveMaximum == rightSchema.IsExclusiveMaximum &&
-                       leftSchema.IsExclusiveMinimum == rightSchema.IsExclusiveMinimum &&
-                       leftSchema.WasConstExplicitlySet == rightSchema.WasConstExplicitlySet;
-            }
-
-            return true;
-        }
-
-        private static IEnumerable<PropertyInfo> GetComparableProperties(Type type)
-        {
-#pragma warning disable IL2070 // These are fixed OpenAPI model types whose public properties are compared.
-            return type
-                .GetProperties(BindingFlags.Instance | BindingFlags.Public)
-#pragma warning restore IL2070
-                .Where(property =>
-                    property.CanRead &&
-                    property.GetIndexParameters().Length == 0)
-                .OrderBy(property => property.Name, StringComparer.Ordinal);
+            return x.GetType() == y.GetType() && x.Equals(y);
         }
 
         private readonly struct ReferencePair : IEquatable<ReferencePair>
@@ -217,8 +275,7 @@ namespace Microsoft.OpenApi
 
             public bool Equals(ReferencePair other)
             {
-                return ReferenceEquals(_x, other._x) &&
-                       ReferenceEquals(_y, other._y);
+                return ReferenceEquals(_x, other._x) && ReferenceEquals(_y, other._y);
             }
 
             public override bool Equals(object? obj)
@@ -230,8 +287,7 @@ namespace Microsoft.OpenApi
             {
                 unchecked
                 {
-                    return (RuntimeHelpers.GetHashCode(_x) * 397) ^
-                           RuntimeHelpers.GetHashCode(_y);
+                    return (RuntimeHelpers.GetHashCode(_x) * 397) ^ RuntimeHelpers.GetHashCode(_y);
                 }
             }
         }
