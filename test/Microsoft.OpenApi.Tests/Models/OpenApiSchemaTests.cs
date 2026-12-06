@@ -2965,6 +2965,79 @@ namespace Microsoft.OpenApi.Tests.Models
             Assert.True(left.Equals(right));
             Assert.Equal(left.GetHashCode(), right.GetHashCode());
         }
+
+        [Fact]
+        public void Equals_ComparesCollectionsAcrossDifferentImplementations()
+        {
+            var left = new OpenApiSchema
+            {
+                Examples = new List<JsonNode> { JsonNode.Parse("1")! }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Examples = new JsonNode[] { JsonNode.Parse("1")! }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_UsesOrdinalComparisonForDictionaryKeys()
+        {
+            var left = new OpenApiSchema
+            {
+                Vocabulary = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Example"] = true
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Vocabulary = new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["example"] = true
+                }
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_UsesOrdinalComparisonForRequiredSets()
+        {
+            var left = new OpenApiSchema
+            {
+                Required = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "name" }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Required = new HashSet<string>(StringComparer.Ordinal) { "Name" }
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ConsidersPropertiesOfDerivedSchemas()
+        {
+            var left = new CustomOpenApiSchema { CustomValue = "first" };
+            var right = new CustomOpenApiSchema { CustomValue = "second" };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        private sealed class CustomOpenApiSchema : OpenApiSchema
+        {
+            public string CustomValue { get; set; }
+        }
+
         private OpenApiSchema CreateNullableEnumSchema()
         {
             var schema = new OpenApiSchema();
