@@ -14,6 +14,15 @@ namespace Microsoft.OpenApi
     /// </summary>
     public class OpenApiWorkspace
     {
+        private sealed class WorkspaceSchemaReferenceEqualityComparer : IEqualityComparer<IOpenApiSchema>
+        {
+            internal static WorkspaceSchemaReferenceEqualityComparer Instance { get; } = new();
+
+            public bool Equals(IOpenApiSchema? x, IOpenApiSchema? y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(IOpenApiSchema obj) =>
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+        }
         private readonly Dictionary<string, Uri> _documentsIdRegistry = new();
         private readonly Dictionary<Uri, Stream> _artifactsRegistry = new();        
         private readonly Dictionary<Uri, IOpenApiReferenceable> _IOpenApiReferenceableRegistry = new(new UriWithFragmentEqualityComparer());
@@ -436,7 +445,7 @@ namespace Microsoft.OpenApi
 
         private void RegisterSchemaIdentifiers(OpenApiDocument document, IOpenApiSchema schema, Uri baseUri)
         {
-            RegisterSchemaIdentifiers(document, schema, baseUri, new HashSet<IOpenApiSchema>());
+            RegisterSchemaIdentifiers(document, schema, baseUri, new HashSet<IOpenApiSchema>(WorkspaceSchemaReferenceEqualityComparer.Instance));
         }
 
         private void RegisterSchemaIdentifiers(OpenApiDocument document, IOpenApiSchema schema, Uri baseUri, ISet<IOpenApiSchema> visitedSchemas)
@@ -532,7 +541,7 @@ namespace Microsoft.OpenApi
         /// $ref targets are not followed; referenced components are registered independently.
         /// </summary>
         private void RegisterAnchors(OpenApiDocument document, IOpenApiSchema schema)
-            => RegisterAnchorsRecursive(document, schema, new HashSet<IOpenApiSchema>());
+            => RegisterAnchorsRecursive(document, schema, new HashSet<IOpenApiSchema>(WorkspaceSchemaReferenceEqualityComparer.Instance));
 
         private void RegisterAnchorsRecursive(OpenApiDocument document, IOpenApiSchema? schema, HashSet<IOpenApiSchema> visited)
         {

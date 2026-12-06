@@ -915,7 +915,7 @@ namespace Microsoft.OpenApi
                 return;
             }
 
-            if (_schemaLoop.Contains(schema))
+            if (_schemaLoop.Any(existingSchema => ReferenceEquals(existingSchema, schema)))
             {
                 return;  // Loop detected, this schema has already been walked.
             }
