@@ -2875,6 +2875,96 @@ namespace Microsoft.OpenApi.Tests.Models
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected32), JsonNode.Parse(actual32)));
         }
 
+        [Fact]
+        public void Equals_ReturnsTrueForEquivalentSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Title = "Example",
+                Description = "A schema",
+                Type = JsonSchemaType.String
+            };
+
+            var right = new OpenApiSchema
+            {
+                Title = "Example",
+                Description = "A schema",
+                Type = JsonSchemaType.String
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(((object)left).Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_ReturnsFalseForDifferentSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Title = "First",
+                Type = JsonSchemaType.String
+            };
+
+            var right = new OpenApiSchema
+            {
+                Title = "Second",
+                Type = JsonSchemaType.String
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.NotEqual(left, right);
+        }
+
+        [Fact]
+        public void Equals_ComparesNestedSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        Description = "Person name"
+                    }
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        Description = "Person name"
+                    }
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_HandlesCyclicSchemaReferences()
+        {
+            var left = new OpenApiSchema();
+            left.Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["self"] = left
+            };
+
+            var right = new OpenApiSchema();
+            right.Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["self"] = right
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
         private OpenApiSchema CreateNullableEnumSchema()
         {
             var schema = new OpenApiSchema();
