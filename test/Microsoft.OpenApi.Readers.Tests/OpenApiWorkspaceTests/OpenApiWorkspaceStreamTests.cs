@@ -823,7 +823,7 @@ namespace Microsoft.OpenApi.Readers.Tests.OpenApiWorkspaceTests
             };
 
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(mainDoc));
-            var result = await OpenApiDocument.LoadAsync(stream, OpenApiConstants.Json, settings);
+            var result = await OpenApiDocument.LoadAsync(stream, OpenApiConstants.Json, settings, cancellationToken: TestContext.Current.CancellationToken);
 
             Assert.NotNull(result.Document);
             Assert.Empty(result.Diagnostic.Errors);

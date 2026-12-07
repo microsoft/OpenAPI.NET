@@ -350,7 +350,7 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
     /// </summary>
     public IOpenApiSchema? Else { get; set; }
 
-    internal bool IsBareDynamicRef { get; set; }
+    internal bool? IsBareDynamicRef { get; set; }
 
     /// <summary>
     /// Indicates whether this reference represents a bare $dynamicRef (no $ref).
@@ -360,7 +360,7 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
     internal bool IsDynamicRefOnly
         => !string.IsNullOrEmpty(DynamicRef)
            && (IsBareDynamicRef
-               || (ReferenceV3 is string refV3
+               ?? (ReferenceV3 is string refV3
                    && string.Equals(refV3, DynamicRef, StringComparison.Ordinal)));
 
     internal bool IsReferenceOnlyOrAnnotated =>

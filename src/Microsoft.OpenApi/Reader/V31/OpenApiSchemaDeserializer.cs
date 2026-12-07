@@ -448,6 +448,7 @@ internal static partial class OpenApiV31Deserializer
                 });
             result.Reference.ApplySchemaMetadata(referenceMetadata, jsonObject);
             result.Reference.SetJsonPointerPath(pointer, context);
+            result.Reference.IsBareDynamicRef = false;
 
             return result;
         }

@@ -996,9 +996,52 @@ components:
             Assert.False(itemRef.Reference.IsDynamicRefOnly);
             Assert.Same(refTarget, itemRef.Target);
 
-            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1);
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
             Assert.Contains("\"$ref\": \"uuid.schema.json\"", serialized);
             Assert.Contains("\"$dynamicRef\": \"#node\"", serialized);
+        }
+
+        [Fact]
+        public async Task EqualRefAndDynamicRefPreservesRefAndResolvesComponentTarget()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Equal ref and dynamicRef", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Foo": {
+                    "type": "string"
+                  },
+                  "Holder": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "$ref": "#/components/schemas/Foo",
+                        "$dynamicRef": "#/components/schemas/Foo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var foo = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Foo"]);
+            var holder = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Holder"]);
+            var itemRef = Assert.IsType<OpenApiSchemaReference>(holder.Properties["item"]);
+
+            Assert.False(itemRef.Reference.IsDynamicRefOnly);
+            Assert.Same(foo, itemRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
         }
     }
 }
