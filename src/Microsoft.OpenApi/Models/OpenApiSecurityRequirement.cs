@@ -32,13 +32,7 @@ namespace Microsoft.OpenApi
         /// </summary>
         public virtual void SerializeAsV32(IOpenApiWriter writer)
         {
-            SerializeInternal(writer, (w, s) =>
-            {
-                if (!string.IsNullOrEmpty(s.Reference.ReferenceV3) && s.Reference.ReferenceV3 is not null)
-                {
-                    w.WritePropertyName(s.Reference.ReferenceV3);
-                }
-            });
+            SerializeInternal(writer, WriteRequirementKey);
         }
 
 
@@ -47,13 +41,7 @@ namespace Microsoft.OpenApi
         /// </summary>
         public virtual void SerializeAsV31(IOpenApiWriter writer)
         {
-            SerializeInternal(writer, (w, s) =>
-            {
-                if (!string.IsNullOrEmpty(s.Reference.ReferenceV3) && s.Reference.ReferenceV3 is not null)
-                {
-                    w.WritePropertyName(s.Reference.ReferenceV3);
-                }
-            });
+            SerializeInternal(writer, WriteRequirementKey);
         }
 
         /// <summary>
@@ -61,13 +49,18 @@ namespace Microsoft.OpenApi
         /// </summary>
         public virtual void SerializeAsV3(IOpenApiWriter writer)
         {
-            SerializeInternal(writer, (w, s) =>
+            SerializeInternal(writer, WriteRequirementKey);
+        }
+
+        private static void WriteRequirementKey(IOpenApiWriter writer, OpenApiSecuritySchemeReference securityScheme)
+        {
+            var keyName = securityScheme.Reference.IsLocal && !string.IsNullOrEmpty(securityScheme.Reference.Id)
+                ? securityScheme.Reference.Id
+                : securityScheme.Reference.ReferenceV3;
+            if (!string.IsNullOrEmpty(keyName) && keyName is not null)
             {
-                if (!string.IsNullOrEmpty(s.Reference.ReferenceV3) && s.Reference.ReferenceV3 is not null)
-                {
-                    w.WritePropertyName(s.Reference.ReferenceV3);
-                }
-            });
+                writer.WritePropertyName(keyName);
+            }
         }
 
         /// <summary>

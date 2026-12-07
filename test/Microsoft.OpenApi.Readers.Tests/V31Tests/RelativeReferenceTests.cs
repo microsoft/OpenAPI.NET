@@ -1043,5 +1043,61 @@ components:
             Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
             Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
         }
+
+        [Fact]
+        public void ParsedSecuritySchemeReferenceAsRequirementKeySerializesSchemeId()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Security requirement key", "version": "1" },
+              "paths": {
+                "/test": {
+                  "get": {
+                    "security": [
+                      { "Auth": [] }
+                    ],
+                    "responses": {
+                      "200": { "description": "OK" }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "securitySchemes": {
+                  "Auth": {
+                    "type": "http",
+                    "scheme": "bearer"
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var parsedSchemeRef = doc.Paths["/test"].Operations[HttpMethod.Get].Security[0].Keys.First();
+            var reusedRequirement = new OpenApiSecurityRequirement
+            {
+                [parsedSchemeRef] = []
+            };
+
+            foreach (Action<IOpenApiWriter> serialize in new Action<IOpenApiWriter>[]
+            {
+                reusedRequirement.SerializeAsV3,
+                reusedRequirement.SerializeAsV31,
+                reusedRequirement.SerializeAsV32
+            })
+            {
+                using var sw = new System.IO.StringWriter();
+                var writer = new OpenApiJsonWriter(sw);
+                serialize(writer);
+                var json = sw.ToString();
+                Assert.Contains("\"Auth\": []", json);
+                Assert.DoesNotContain("#/components/securitySchemes/Auth", json);
+            }
+        }
     }
 }
