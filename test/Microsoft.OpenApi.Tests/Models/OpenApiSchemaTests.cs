@@ -3033,6 +3033,115 @@ namespace Microsoft.OpenApi.Tests.Models
             Assert.False(right.Equals(left));
         }
 
+        [Fact]
+        public void Equals_ComparedJsonNodeExtensionsStructurally()
+        {
+            var left = new OpenApiSchema
+            {
+                Extensions = new Dictionary<string, IOpenApiExtension>
+                {
+                    ["x-data"] = new JsonNodeExtension(JsonNode.Parse(@"{""nested"":[1,2]}")!)
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Extensions = new Dictionary<string, IOpenApiExtension>
+                {
+                    ["x-data"] = new JsonNodeExtension(JsonNode.Parse(@"{""nested"":[1,2]}")!)
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ComparedSchemaReferencesStructurally()
+        {
+            var left = new OpenApiSchema
+            {
+                Items = new OpenApiSchemaReference("Pet")
+            };
+
+            var right = new OpenApiSchema
+            {
+                Items = new OpenApiSchemaReference("Pet")
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_HandlesGenericDictionariesWithDifferentInsertionOrder()
+        {
+            IDictionary<string, object> leftMetadata = new System.Dynamic.ExpandoObject();
+            leftMetadata["first"] = "one";
+            leftMetadata["second"] = "two";
+
+            IDictionary<string, object> rightMetadata = new System.Dynamic.ExpandoObject();
+            rightMetadata["second"] = "two";
+            rightMetadata["first"] = "one";
+
+            var left = new OpenApiSchema { Metadata = leftMetadata };
+            var right = new OpenApiSchema { Metadata = rightMetadata };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_HandlesSelfReferentialGenericDictionaries()
+        {
+            IDictionary<string, object> leftMetadata = new System.Dynamic.ExpandoObject();
+            IDictionary<string, object> rightMetadata = new System.Dynamic.ExpandoObject();
+
+            var left = new OpenApiSchema { Metadata = leftMetadata };
+            var right = new OpenApiSchema { Metadata = rightMetadata };
+
+            leftMetadata["self"] = left;
+            rightMetadata["self"] = right;
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ProducesEqualHashCodesForEquivalentCollectionValues()
+        {
+            var left = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                },
+                Required = new HashSet<string> { "name" },
+                Enum = new List<JsonNode>
+                {
+                    JsonValue.Create("one")!,
+                    JsonValue.Create("two")!
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                },
+                Required = new HashSet<string> { "name" },
+                Enum = new List<JsonNode>
+                {
+                    JsonValue.Create("one")!,
+                    JsonValue.Create("two")!
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
         private sealed class CustomOpenApiSchema : OpenApiSchema
         {
             public string CustomValue { get; set; }
