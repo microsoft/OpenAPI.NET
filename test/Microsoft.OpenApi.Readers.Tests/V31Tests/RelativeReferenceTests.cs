@@ -1099,5 +1099,34 @@ components:
                 Assert.DoesNotContain("#/components/securitySchemes/Auth", json);
             }
         }
+
+        [Fact]
+        public async Task PublicConstructorComponentRefWithEqualDynamicRefRetainsRefAndResolvesTarget()
+        {
+            var foo = new OpenApiSchema { Type = JsonSchemaType.Object };
+            var doc = new OpenApiDocument
+            {
+                Info = new OpenApiInfo { Title = "Public constructor", Version = "1" }
+            };
+            doc.AddComponent("Foo", foo);
+
+            var schemaRef = new OpenApiSchemaReference("Foo", doc)
+            {
+                DynamicRef = "#/components/schemas/Foo"
+            };
+            doc.AddComponent("Holder", new OpenApiSchema
+            {
+                Type = JsonSchemaType.Object,
+                Properties = new Dictionary<string, IOpenApiSchema> { ["item"] = schemaRef }
+            });
+            doc.RegisterComponents();
+
+            Assert.False(schemaRef.Reference.IsDynamicRefOnly);
+            Assert.Same(foo, schemaRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
+        }
     }
 }

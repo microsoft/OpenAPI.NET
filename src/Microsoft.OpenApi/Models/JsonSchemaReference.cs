@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -361,6 +361,7 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
         => !string.IsNullOrEmpty(DynamicRef)
            && (IsBareDynamicRef
                ?? (ReferenceV3 is string refV3
+                   && !refV3.StartsWith("#/components/", StringComparison.OrdinalIgnoreCase)
                    && string.Equals(refV3, DynamicRef, StringComparison.Ordinal)));
 
     internal bool IsReferenceOnlyOrAnnotated =>
