@@ -13,6 +13,11 @@ namespace Microsoft.OpenApi
     /// </summary>
     public class BaseOpenApiReference : IOpenApiSerializable
     {
+        private const string HttpSchemePrefix = "http://";
+        private const string HttpsSchemePrefix = "https://";
+        private const string ComponentsPrefix = "#" + OpenApiConstants.ComponentsSegment;
+        private const string ComponentsRootPrefix = "#/" + OpenApiConstants.Components;
+
         private string? _externalResource;
         /// <summary>
         /// External resource in the reference.
@@ -29,7 +34,7 @@ namespace Microsoft.OpenApi
                 {
                     _externalResource = value;
                     _referenceV3 = null;
-                    _isStandalone = false;
+                    _isStandalone = null;
                 }
             }
         }
@@ -69,7 +74,7 @@ namespace Microsoft.OpenApi
                 {
                     _id = value;
                     _referenceV3 = null;
-                    _isStandalone = false;
+                    _isStandalone = null;
                 }
             }
         }
@@ -105,11 +110,11 @@ namespace Microsoft.OpenApi
             }
         }
 
-        private bool _isStandalone;
+        private bool? _isStandalone;
         /// <summary>
         /// Gets or sets a flag indicating whether this reference points directly to a standalone external resource rather than a component within it.
         /// </summary>
-        internal bool IsStandalone
+        internal bool? IsStandalone
         {
             get => _isStandalone;
             set => _isStandalone = value;
@@ -308,7 +313,7 @@ namespace Microsoft.OpenApi
 
         private string? GetExternalReferenceV3()
         {
-            if (IsStandalone)
+            if (IsStandalone is true)
             {
                 return ExternalResource;
             }
@@ -411,67 +416,72 @@ namespace Microsoft.OpenApi
             }
         }
 
-        private bool MatchesDefaultReferenceV3(string pointer)
+        private bool MatchesDefaultReferenceV3(string pointer) =>
+            IsExternal
+                ? MatchesExternalDefaultReferenceV3(pointer)
+                : MatchesLocalDefaultReferenceV3(pointer);
+
+        private bool MatchesExternalDefaultReferenceV3(string pointer)
         {
-            if (IsExternal)
+            if (IsStandalone is true || Id is null)
             {
-                if (IsStandalone || Id is null)
-                {
-                    return string.Equals(ExternalResource, pointer, StringComparison.OrdinalIgnoreCase);
-                }
+                return string.Equals(ExternalResource, pointer, StringComparison.OrdinalIgnoreCase);
+            }
 
-                if (IsFragment)
-                {
-                    return ExternalResource is not null &&
-                        pointer.Length == ExternalResource.Length + 1 + Id.Length &&
-                        pointer.StartsWith(ExternalResource, StringComparison.OrdinalIgnoreCase) &&
-                        pointer[ExternalResource.Length] == '#' &&
-                        pointer.EndsWith(Id, StringComparison.OrdinalIgnoreCase);
-                }
-
-                if (Id.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                    Id.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    return string.Equals(Id, pointer, StringComparison.OrdinalIgnoreCase);
-                }
-
-                var externalTypeName = GetReferenceTypeDisplayName(Type);
-                if (ExternalResource is null || externalTypeName is null)
-                {
-                    return false;
-                }
-
-                const string ComponentsPrefix = "#/components/";
-                var expectedExternalLength = ExternalResource.Length + ComponentsPrefix.Length + externalTypeName.Length + 1 + Id.Length;
-                return pointer.Length == expectedExternalLength &&
+            if (IsFragment)
+            {
+                return ExternalResource is not null &&
+                    pointer.Length == ExternalResource.Length + 1 + Id.Length &&
                     pointer.StartsWith(ExternalResource, StringComparison.OrdinalIgnoreCase) &&
-                    string.Compare(pointer, ExternalResource.Length, ComponentsPrefix, 0, ComponentsPrefix.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
-                    string.Compare(pointer, ExternalResource.Length + ComponentsPrefix.Length, externalTypeName, 0, externalTypeName.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
-                    pointer[ExternalResource.Length + ComponentsPrefix.Length + externalTypeName.Length] == '/' &&
+                    pointer[ExternalResource.Length] == '#' &&
                     pointer.EndsWith(Id, StringComparison.OrdinalIgnoreCase);
             }
 
+            if (HasHttpScheme(Id))
+            {
+                return string.Equals(Id, pointer, StringComparison.OrdinalIgnoreCase);
+            }
+
+            var externalTypeName = GetReferenceTypeDisplayName(Type);
+            if (ExternalResource is null || externalTypeName is null)
+            {
+                return false;
+            }
+
+            return pointer.StartsWith(ExternalResource, StringComparison.OrdinalIgnoreCase) &&
+                MatchesComponentPointer(pointer, ExternalResource.Length, externalTypeName, Id);
+        }
+
+        private bool MatchesLocalDefaultReferenceV3(string pointer)
+        {
             if (Type is ReferenceType.Tag or ReferenceType.SecurityScheme)
             {
                 return string.Equals(Id, pointer, StringComparison.OrdinalIgnoreCase);
             }
 
             if (!string.IsNullOrEmpty(Id) && Id is not null &&
-                (Id.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                 Id.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                 Id.IndexOf("#/components", StringComparison.OrdinalIgnoreCase) >= 0))
+                (HasHttpScheme(Id) ||
+                 Id.IndexOf(ComponentsRootPrefix, StringComparison.OrdinalIgnoreCase) >= 0))
             {
                 return string.Equals(Id, pointer, StringComparison.OrdinalIgnoreCase);
             }
 
             var typeName = GetReferenceTypeDisplayName(Type) ?? string.Empty;
             var idSegment = Id ?? string.Empty;
-            const string LocalComponentsPrefix = "#/components/";
-            var expectedLocalLength = LocalComponentsPrefix.Length + typeName.Length + 1 + idSegment.Length;
-            return pointer.Length == expectedLocalLength &&
-                pointer.StartsWith(LocalComponentsPrefix, StringComparison.OrdinalIgnoreCase) &&
-                string.Compare(pointer, LocalComponentsPrefix.Length, typeName, 0, typeName.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
-                pointer[LocalComponentsPrefix.Length + typeName.Length] == '/' &&
+            return MatchesComponentPointer(pointer, 0, typeName, idSegment);
+        }
+
+        private static bool HasHttpScheme(string value) =>
+            value.StartsWith(HttpSchemePrefix, StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith(HttpsSchemePrefix, StringComparison.OrdinalIgnoreCase);
+
+        private static bool MatchesComponentPointer(string pointer, int prefixOffset, string typeName, string idSegment)
+        {
+            var expectedLength = prefixOffset + ComponentsPrefix.Length + typeName.Length + 1 + idSegment.Length;
+            return pointer.Length == expectedLength &&
+                string.Compare(pointer, prefixOffset, ComponentsPrefix, 0, ComponentsPrefix.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
+                string.Compare(pointer, prefixOffset + ComponentsPrefix.Length, typeName, 0, typeName.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
+                pointer[prefixOffset + ComponentsPrefix.Length + typeName.Length] == '/' &&
                 pointer.EndsWith(idSegment, StringComparison.OrdinalIgnoreCase);
         }
 

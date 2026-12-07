@@ -708,7 +708,7 @@ namespace Microsoft.OpenApi
 
         private static bool IsStandaloneExternalReference(BaseOpenApiReference reference)
         {
-            if (reference.IsStandalone)
+            if (reference.IsStandalone is true)
             {
                 return true;
             }

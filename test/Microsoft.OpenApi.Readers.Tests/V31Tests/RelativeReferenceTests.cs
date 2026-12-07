@@ -920,5 +920,38 @@ components:
             Assert.Equal("schemas/uuid.schema.json", attemptIdRef.Reference.ReferenceV3);
             Assert.Same(targetSchema, attemptIdRef.Target);
         }
+
+        [Fact]
+        public void SchemaRefByBareNameDoesNotResolveLocalSchema()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Bare name ref test", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Dog": { "type": "string" },
+                  "Owner": {
+                    "type": "object",
+                    "properties": {
+                      "pet": { "$ref": "Dog" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var ownerSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Owner"]);
+            var petRef = Assert.IsType<OpenApiSchemaReference>(ownerSchema.Properties["pet"]);
+
+            Assert.True(petRef.Reference.IsExternal);
+            Assert.Null(petRef.Target);
+        }
     }
 }
