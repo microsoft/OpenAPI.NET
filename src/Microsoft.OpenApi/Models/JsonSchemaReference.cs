@@ -350,16 +350,18 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
     /// </summary>
     public IOpenApiSchema? Else { get; set; }
 
+    internal bool IsBareDynamicRef { get; set; }
+
     /// <summary>
-    /// Indicates whether this reference represents a bare $dynamicRef (no $ref to a component).
+    /// Indicates whether this reference represents a bare $dynamicRef (no $ref).
     /// When true, serialization emits $dynamicRef instead of $ref, and Target resolution
     /// uses the $dynamicAnchor index rather than the $ref URI lookup.
-    /// Computed from whether $dynamicRef is set and ReferenceV3 does not point to a component path.
     /// </summary>
     internal bool IsDynamicRefOnly
         => !string.IsNullOrEmpty(DynamicRef)
-           && ReferenceV3 is string refV3
-           && !refV3.StartsWith("#/components/", StringComparison.OrdinalIgnoreCase);
+           && (IsBareDynamicRef
+               || (ReferenceV3 is string refV3
+                   && string.Equals(refV3, DynamicRef, StringComparison.Ordinal)));
 
     internal bool IsReferenceOnlyOrAnnotated =>
         SchemaId is null && Schema is null && Vocabulary is null &&
@@ -399,6 +401,7 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
         Comment = reference.Comment;
         Vocabulary = reference.Vocabulary != null ? new Dictionary<string, bool>(reference.Vocabulary) : null;
         DynamicRef = reference.DynamicRef;
+        IsBareDynamicRef = reference.IsBareDynamicRef;
         DynamicAnchor = reference.DynamicAnchor;
         Definitions = reference.Definitions != null ? new Dictionary<string, IOpenApiSchema>(reference.Definitions) : null;
         Anchor = reference.Anchor;
