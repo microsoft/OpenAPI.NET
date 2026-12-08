@@ -288,6 +288,13 @@ namespace Microsoft.OpenApi
                 return new HashSet<string>(leftSet, StringComparer.Ordinal).SetEquals(rightSet);
             }
 
+            // Unordered collections must not be compared with ordered sequences.
+            // Dictionary comparisons are handled above; string sets are handled separately.
+            if (IsUnorderedCollection(x) || IsUnorderedCollection(y))
+            {
+                return false;
+            }
+
             if (x is IEnumerable leftEnumerable && y is IEnumerable rightEnumerable && x is not string && y is not string)
             {
                 var leftEnumerator = leftEnumerable.GetEnumerator();
@@ -326,6 +333,30 @@ namespace Microsoft.OpenApi
             return x.GetType() == y.GetType() && x.Equals(y);
         }
 
+        private static bool IsUnorderedCollection(object value)
+        {
+            if (value is IDictionary)
+            {
+                return true;
+            }
+
+            foreach (var interfaceType in value.GetType().GetInterfaces())
+            {
+                if (interfaceType.IsGenericType)
+                {
+                    var definition = interfaceType.GetGenericTypeDefinition();
+                    if (definition == typeof(ISet<>) ||
+                        definition == typeof(IReadOnlySet<>) ||
+                        definition == typeof(IDictionary<,>) ||
+                        definition == typeof(IReadOnlyDictionary<,>))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
         private static bool AreJsonSchemaReferencesEqual(
             JsonSchemaReference left,
             JsonSchemaReference right,
