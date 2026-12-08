@@ -3159,6 +3159,21 @@ namespace Microsoft.OpenApi.Tests.Models
 
 
         [Fact]
+        public void Equals_InteroperatesBetweenListsAndArrays()
+        {
+            var listSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["values"] = new List<string> { "a", "b" } }
+            };
+            var arraySchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["values"] = new[] { "a", "b" } }
+            };
+            Assert.True(listSchema.Equals(arraySchema));
+            Assert.True(arraySchema.Equals(listSchema));
+        }
+
+        [Fact]
         public void Equals_DoesNotCompareSetsWithOrderedSequences()
         {
             var ascending = new OpenApiSchema
