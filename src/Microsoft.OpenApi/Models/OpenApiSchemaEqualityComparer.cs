@@ -230,51 +230,20 @@ namespace Microsoft.OpenApi
                     AreEqual(leftXml.Extensions, rightXml.Extensions, visited);
             }
 
-            if (x is IDictionary<string, object?> leftGenericDictionary &&
-                y is IDictionary<string, object?> rightGenericDictionary)
+            var leftIsDictionary = TryGetDictionaryEntries(x, out var leftDictionaryEntries);
+            var rightIsDictionary = TryGetDictionaryEntries(y, out var rightDictionaryEntries);
+
+            if (leftIsDictionary || rightIsDictionary)
             {
-                if (leftGenericDictionary.Count != rightGenericDictionary.Count)
+                if (!leftIsDictionary || !rightIsDictionary ||
+                    leftDictionaryEntries.Count != rightDictionaryEntries.Count)
                 {
                     return false;
                 }
 
-                var rightLookup = new Dictionary<string, object?>(rightGenericDictionary, StringComparer.Ordinal);
-
-                foreach (var entry in leftGenericDictionary)
+                foreach (var entry in leftDictionaryEntries)
                 {
-                    if (!rightLookup.TryGetValue(entry.Key, out var rightValue) ||
-                        !AreEqual(entry.Value, rightValue, visited))
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-            }
-
-            if (x is IDictionary leftDictionary && y is IDictionary rightDictionary)
-            {
-                if (leftDictionary.Count != rightDictionary.Count)
-                {
-                    return false;
-                }
-
-                var rightLookup = new Dictionary<object, object?>(new DictionaryKeyComparer());
-
-                foreach (DictionaryEntry entry in rightDictionary)
-                {
-                    if (entry.Key is null)
-                    {
-                        return false;
-                    }
-
-                    rightLookup.Add(entry.Key, entry.Value);
-                }
-
-                foreach (DictionaryEntry entry in leftDictionary)
-                {
-                    if (entry.Key is null ||
-                        !rightLookup.TryGetValue(entry.Key, out var rightValue) ||
+                    if (!rightDictionaryEntries.TryGetValue(entry.Key, out var rightValue) ||
                         !AreEqual(entry.Value, rightValue, visited))
                     {
                         return false;
@@ -333,6 +302,40 @@ namespace Microsoft.OpenApi
             return x.GetType() == y.GetType() && x.Equals(y);
         }
 
+        private static bool TryGetDictionaryEntries(
+            object value,
+            out Dictionary<object, object?> entries)
+        {
+            entries = new Dictionary<object, object?>(new DictionaryKeyComparer());
+
+            if (value is IDictionary dictionary)
+            {
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    if (entry.Key is null || !entries.TryAdd(entry.Key, entry.Value))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (value is IDictionary<string, object?> genericDictionary)
+            {
+                foreach (var entry in genericDictionary)
+                {
+                    if (entry.Key is null || !entries.TryAdd(entry.Key, entry.Value))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return false;
+        }
         private static bool IsUnorderedCollection(object value)
         {
             if (value is IDictionary)
