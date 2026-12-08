@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -3157,6 +3157,72 @@ namespace Microsoft.OpenApi.Tests.Models
             Assert.Equal(left.GetHashCode(), right.GetHashCode());
         }
 
+
+        [Fact]
+        public void Equals_DoesNotCompareSetsWithOrderedSequences()
+        {
+            var ascending = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new SortedSet<string> { "a", "b" }
+                }
+            };
+
+            var descending = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new SortedSet<string>(Comparer<string>.Create(
+                        (left, right) => StringComparer.Ordinal.Compare(right, left)))
+                    { "a", "b" }
+                }
+            };
+
+            var sequence = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new List<string> { "a", "b" }
+                }
+            };
+
+            Assert.True(ascending.Equals(descending));
+            Assert.False(ascending.Equals(sequence));
+            Assert.False(sequence.Equals(ascending));
+            Assert.False(descending.Equals(sequence));
+        }
+
+        [Fact]
+        public void Equals_DoesNotCompareDictionariesWithOrderedSequences()
+        {
+            var dictionary = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new Dictionary<string, object>
+                    {
+                        ["a"] = "one",
+                        ["b"] = "two"
+                    }
+                }
+            };
+
+            var sequence = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new List<KeyValuePair<string, object>>
+                    {
+                        new("a", "one"),
+                        new("b", "two")
+                    }
+                }
+            };
+
+            Assert.False(dictionary.Equals(sequence));
+            Assert.False(sequence.Equals(dictionary));
+        }
         private sealed class CustomOpenApiSchema : OpenApiSchema
         {
             public string CustomValue { get; set; }
