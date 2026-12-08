@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -448,7 +448,6 @@ internal static partial class OpenApiV32Deserializer
                 });
             result.Reference.ApplySchemaMetadata(referenceMetadata, jsonObject);
             result.Reference.SetJsonPointerPath(pointer, context);
-            result.Reference.IsBareDynamicRef = false;
 
             return result;
         }
@@ -471,8 +470,7 @@ internal static partial class OpenApiV32Deserializer
                     }
                 });
             result.Reference.ApplySchemaMetadata(referenceMetadata, jsonObject);
-            result.Reference.SetJsonPointerPath(dynamicPointer, context);
-            result.Reference.IsBareDynamicRef = true;
+            result.Reference.SetDynamicJsonPointerPath(dynamicPointer, context);
             return result;
         }
 

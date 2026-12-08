@@ -394,7 +394,7 @@ namespace Microsoft.OpenApi
             // noop for the base type
         }
 
-        internal void SetJsonPointerPath(string pointer, ParsingContext context)
+        internal virtual void SetJsonPointerPath(string pointer, ParsingContext context)
         {
             if (IsExternal)
             {

@@ -350,7 +350,8 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
     /// </summary>
     public IOpenApiSchema? Else { get; set; }
 
-    internal bool? IsBareDynamicRef { get; set; }
+    private bool _isBareDynamicRef;
+    private bool _hasExplicitReference;
 
     /// <summary>
     /// Indicates whether this reference represents a bare $dynamicRef (no $ref).
@@ -359,10 +360,25 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
     /// </summary>
     internal bool IsDynamicRefOnly
         => !string.IsNullOrEmpty(DynamicRef)
-           && (IsBareDynamicRef
-               ?? (ReferenceV3 is string refV3
+           && (_isBareDynamicRef
+               || (!_hasExplicitReference
+                   && ReferenceV3 is string refV3
                    && !refV3.StartsWith("#/components/", StringComparison.OrdinalIgnoreCase)
                    && string.Equals(refV3, DynamicRef, StringComparison.Ordinal)));
+
+    internal override void SetJsonPointerPath(string pointer, Reader.ParsingContext context)
+    {
+        _isBareDynamicRef = false;
+        _hasExplicitReference = true;
+        base.SetJsonPointerPath(pointer, context);
+    }
+
+    internal void SetDynamicJsonPointerPath(string dynamicPointer, Reader.ParsingContext context)
+    {
+        _isBareDynamicRef = true;
+        _hasExplicitReference = false;
+        base.SetJsonPointerPath(dynamicPointer, context);
+    }
 
     internal bool IsReferenceOnlyOrAnnotated =>
         SchemaId is null && Schema is null && Vocabulary is null &&
@@ -402,7 +418,8 @@ public class JsonSchemaReference : OpenApiReferenceWithDescription
         Comment = reference.Comment;
         Vocabulary = reference.Vocabulary != null ? new Dictionary<string, bool>(reference.Vocabulary) : null;
         DynamicRef = reference.DynamicRef;
-        IsBareDynamicRef = reference.IsBareDynamicRef;
+        _isBareDynamicRef = reference._isBareDynamicRef;
+        _hasExplicitReference = reference._hasExplicitReference;
         DynamicAnchor = reference.DynamicAnchor;
         Definitions = reference.Definitions != null ? new Dictionary<string, IOpenApiSchema>(reference.Definitions) : null;
         Anchor = reference.Anchor;
