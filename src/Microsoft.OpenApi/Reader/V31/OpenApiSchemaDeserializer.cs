@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -470,7 +470,7 @@ internal static partial class OpenApiV31Deserializer
                     }
                 });
             result.Reference.ApplySchemaMetadata(referenceMetadata, jsonObject);
-            result.Reference.SetJsonPointerPath(dynamicPointer, context);
+            result.Reference.SetDynamicJsonPointerPath(dynamicPointer, context);
             return result;
         }
 
