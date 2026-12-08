@@ -399,6 +399,7 @@ namespace Microsoft.OpenApi
                 AreEqual(left.If, right.If, visited) &&
                 AreEqual(left.Then, right.Then, visited) &&
                 AreEqual(left.Else, right.Else, visited) &&
+                AreEqual(left.Const, right.Const, visited) &&
                 left.WasConstExplicitlySet == right.WasConstExplicitlySet;
         }
 

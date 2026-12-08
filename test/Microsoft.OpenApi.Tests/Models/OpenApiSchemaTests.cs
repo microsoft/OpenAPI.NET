@@ -3074,6 +3074,21 @@ namespace Microsoft.OpenApi.Tests.Models
         }
 
         [Fact]
+        public void Equals_ComparedSchemaReferenceConstValues()
+        {
+            var leftReference = new OpenApiSchemaReference("Pet");
+            leftReference.Reference.Const = "cat";
+
+            var rightReference = new OpenApiSchemaReference("Pet");
+            rightReference.Reference.Const = "dog";
+
+            var left = new OpenApiSchema { Items = leftReference };
+            var right = new OpenApiSchema { Items = rightReference };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+        [Fact]
         public void Equals_HandlesGenericDictionariesWithDifferentInsertionOrder()
         {
             IDictionary<string, object> leftMetadata = new System.Dynamic.ExpandoObject();
