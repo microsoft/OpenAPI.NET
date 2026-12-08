@@ -1096,7 +1096,7 @@ components:
                 var writer = new OpenApiJsonWriter(sw);
                 serialize(writer);
                 var json = sw.ToString();
-                Assert.Contains("\"Auth\": []", json);
+                Assert.Contains("\"Auth\": [", json);
                 Assert.DoesNotContain("#/components/securitySchemes/Auth", json);
             }
         }

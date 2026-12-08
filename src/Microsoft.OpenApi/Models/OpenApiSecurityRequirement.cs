@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -57,9 +57,9 @@ namespace Microsoft.OpenApi
             var keyName = securityScheme.Reference.IsLocal && !string.IsNullOrEmpty(securityScheme.Reference.Id)
                 ? securityScheme.Reference.Id
                 : securityScheme.Reference.ReferenceV3;
-            if (!string.IsNullOrEmpty(keyName) && keyName is not null)
+            if (!string.IsNullOrEmpty(keyName))
             {
-                writer.WritePropertyName(keyName);
+                writer.WritePropertyName(keyName!);
             }
         }
 
