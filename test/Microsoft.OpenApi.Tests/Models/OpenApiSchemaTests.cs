@@ -3223,6 +3223,46 @@ namespace Microsoft.OpenApi.Tests.Models
             Assert.False(dictionary.Equals(sequence));
             Assert.False(sequence.Equals(dictionary));
         }
+
+        [Fact]
+        public void Equals_ComparesDifferentDictionaryImplementationsConsistently()
+        {
+            IDictionary<string, object> expando = new System.Dynamic.ExpandoObject();
+            expando["first"] = "one";
+            expando["second"] = "two";
+
+            var genericDictionary = new Dictionary<string, object>
+            {
+                ["second"] = "two",
+                ["first"] = "one"
+            };
+
+            var hashtable = new System.Collections.Hashtable
+            {
+                ["first"] = "one",
+                ["second"] = "two"
+            };
+
+            var expandoSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = expando }
+            };
+            var genericSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = genericDictionary }
+            };
+            var hashtableSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = hashtable }
+            };
+
+            Assert.True(expandoSchema.Equals(genericSchema));
+            Assert.True(genericSchema.Equals(expandoSchema));
+            Assert.True(genericSchema.Equals(hashtableSchema));
+            Assert.True(hashtableSchema.Equals(genericSchema));
+            Assert.True(expandoSchema.Equals(hashtableSchema));
+            Assert.True(hashtableSchema.Equals(expandoSchema));
+        }
         private sealed class CustomOpenApiSchema : OpenApiSchema
         {
             public string CustomValue { get; set; }
