@@ -51,4 +51,48 @@ public class OpenApiSchemaEqualityComparerTests
 
         Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(leftSchema, rightSchema));
     }
+    [Fact]
+    public void Equals_RequiredSetsWithDuplicateOrdinalValues_HaveEqualHashCodes()
+    {
+        var left = new OpenApiSchema
+        {
+            Required = new HashSet<string>(ReferenceEqualityComparer.Instance)
+            {
+                new string("name".ToCharArray()),
+                new string("name".ToCharArray())
+            }
+        };
+
+        var right = new OpenApiSchema
+        {
+            Required = new HashSet<string>(System.StringComparer.Ordinal) { "name" }
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+        Assert.Equal(
+            OpenApiSchemaEqualityComparer.Instance.GetHashCode(left),
+            OpenApiSchemaEqualityComparer.Instance.GetHashCode(right));
+    }
+
+    [Fact]
+    public void Equals_ArraySegmentAndListForAllOf_AreEqual()
+    {
+        IOpenApiSchema[] items =
+        [
+            new OpenApiSchema { Type = JsonSchemaType.String },
+            new OpenApiSchema { Type = JsonSchemaType.Integer }
+        ];
+
+        var left = new OpenApiSchema
+        {
+            AllOf = new System.ArraySegment<IOpenApiSchema>(items)
+        };
+
+        var right = new OpenApiSchema
+        {
+            AllOf = new List<IOpenApiSchema>(items)
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
 }

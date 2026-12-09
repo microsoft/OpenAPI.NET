@@ -62,7 +62,8 @@ namespace Microsoft.OpenApi
                 if (obj.Required != null)
                 {
                     var requiredHash = 0;
-                    foreach (var item in obj.Required)
+                    var normalizedRequired = new HashSet<string>(obj.Required, StringComparer.Ordinal);
+                    foreach (var item in normalizedRequired)
                     {
                         requiredHash ^= StringComparer.Ordinal.GetHashCode(item);
                     }
@@ -254,13 +255,20 @@ namespace Microsoft.OpenApi
                             continue;
                         }
 
-                        var candidateVisited = new HashSet<ReferencePair>(visited);
                         var rightEntry = rightDictionaryEntries[i];
 
+                        // Reject mismatched string keys before copying the visited graph.
+                        if (leftEntry.Key is string leftKey &&
+                            rightEntry.Key is string rightKey &&
+                            !StringComparer.Ordinal.Equals(leftKey, rightKey))
+                        {
+                            continue;
+                        }
+
+                        var candidateVisited = new HashSet<ReferencePair>(visited);
                         var keysEqual =
-                            leftEntry.Key is string leftKey && rightEntry.Key is string rightKey
-                                ? StringComparer.Ordinal.Equals(leftKey, rightKey)
-                                : AreEqual(leftEntry.Key, rightEntry.Key, candidateVisited);
+                            leftEntry.Key is string && rightEntry.Key is string ||
+                            AreEqual(leftEntry.Key, rightEntry.Key, candidateVisited);
 
                         if (keysEqual &&
                             AreEqual(leftEntry.Value, rightEntry.Value, candidateVisited))
@@ -294,8 +302,8 @@ namespace Microsoft.OpenApi
 
             // Only compare collections as ordered sequences when both expose IList semantics.
             // Dictionaries are handled above and supported string sets are handled separately.
-            if ((x is IEnumerable && x is not string && x is not IList) ||
-                (y is IEnumerable && y is not string && y is not IList))
+            if ((x is IEnumerable && x is not string && !IsOrderedCollection(x)) ||
+                (y is IEnumerable && y is not string && !IsOrderedCollection(y)))
             {
                 return false;
             }
@@ -336,6 +344,12 @@ namespace Microsoft.OpenApi
             }
 
             return x.GetType() == y.GetType() && x.Equals(y);
+        }
+
+        private static bool IsOrderedCollection(object value)
+        {
+            return value is IList || value is IList<IOpenApiSchema> ||
+                value is IList<JsonNode>;
         }
 
         private static bool TryGetDictionaryEntries(
