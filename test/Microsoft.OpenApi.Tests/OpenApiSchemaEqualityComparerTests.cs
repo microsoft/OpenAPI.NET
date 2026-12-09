@@ -117,4 +117,56 @@ public class OpenApiSchemaEqualityComparerTests
 
         Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
     }
+
+    [Fact]
+    public void Equals_SelfReferencingArraySegmentsInMetadata_AreEqual()
+    {
+        object[] leftItems = new object[2];
+        object[] rightItems = new object[2];
+
+        var leftSegment = new System.ArraySegment<object>(leftItems);
+        var rightSegment = new System.ArraySegment<object>(rightItems);
+
+        leftItems[0] = leftSegment;
+        leftItems[1] = "same";
+        rightItems[0] = rightSegment;
+        rightItems[1] = "same";
+
+        var left = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object> { ["values"] = leftSegment }
+        };
+        var right = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object> { ["values"] = rightSegment }
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
+
+    [Fact]
+    public void Equals_SelfReferencingArraySegmentsWithDifferentValues_AreNotEqual()
+    {
+        object[] leftItems = new object[2];
+        object[] rightItems = new object[2];
+
+        var leftSegment = new System.ArraySegment<object>(leftItems);
+        var rightSegment = new System.ArraySegment<object>(rightItems);
+
+        leftItems[0] = leftSegment;
+        leftItems[1] = "left";
+        rightItems[0] = rightSegment;
+        rightItems[1] = "right";
+
+        var left = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object> { ["values"] = leftSegment }
+        };
+        var right = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object> { ["values"] = rightSegment }
+        };
+
+        Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
 }

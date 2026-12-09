@@ -112,7 +112,9 @@ namespace Microsoft.OpenApi
                 return ReferenceEquals(x, y);
             }
 
-            if (!x.GetType().IsValueType && !visited.Add(new ReferencePair(x, y)))
+            if ((!x.GetType().IsValueType || !y.GetType().IsValueType ||
+                IsArraySegment(x) || IsArraySegment(y)) &&
+                !visited.Add(new ReferencePair(x, y)))
             {
                 return true;
             }
@@ -346,12 +348,16 @@ namespace Microsoft.OpenApi
             return x.GetType() == y.GetType() && x.Equals(y);
         }
 
+        private static bool IsArraySegment(object value)
+        {
+            return value.GetType().IsGenericType &&
+                value.GetType().GetGenericTypeDefinition() == typeof(System.ArraySegment<>);
+        }
+
         private static bool IsOrderedCollection(object value)
         {
             return value is IList || value is IList<IOpenApiSchema> ||
-                value is IList<JsonNode> ||
-                (value.GetType().IsGenericType &&
-                 value.GetType().GetGenericTypeDefinition() == typeof(System.ArraySegment<>));
+                value is IList<JsonNode> || IsArraySegment(value);
         }
 
         private static bool TryGetDictionaryEntries(
