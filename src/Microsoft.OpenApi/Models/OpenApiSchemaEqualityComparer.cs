@@ -241,10 +241,38 @@ namespace Microsoft.OpenApi
                     return false;
                 }
 
-                foreach (var entry in leftDictionaryEntries)
+                var matchedEntries = new bool[rightDictionaryEntries.Count];
+
+                foreach (var leftEntry in leftDictionaryEntries)
                 {
-                    if (!rightDictionaryEntries.TryGetValue(entry.Key, out var rightValue) ||
-                        !AreEqual(entry.Value, rightValue, visited))
+                    var foundMatch = false;
+
+                    for (var i = 0; i < rightDictionaryEntries.Count; i++)
+                    {
+                        if (matchedEntries[i])
+                        {
+                            continue;
+                        }
+
+                        var candidateVisited = new HashSet<ReferencePair>(visited);
+                        var rightEntry = rightDictionaryEntries[i];
+
+                        var keysEqual =
+                            leftEntry.Key is string leftKey && rightEntry.Key is string rightKey
+                                ? StringComparer.Ordinal.Equals(leftKey, rightKey)
+                                : AreEqual(leftEntry.Key, rightEntry.Key, candidateVisited);
+
+                        if (keysEqual &&
+                            AreEqual(leftEntry.Value, rightEntry.Value, candidateVisited))
+                        {
+                            visited.UnionWith(candidateVisited);
+                            matchedEntries[i] = true;
+                            foundMatch = true;
+                            break;
+                        }
+                    }
+
+                    if (!foundMatch)
                     {
                         return false;
                     }
@@ -257,9 +285,17 @@ namespace Microsoft.OpenApi
                 return new HashSet<string>(leftSet, StringComparer.Ordinal).SetEquals(rightSet);
             }
 
-            // Unordered collections must not be compared with ordered sequences.
-            // Dictionary comparisons are handled above; string sets are handled separately.
-            if (IsUnorderedCollection(x) || IsUnorderedCollection(y))
+#if NET8_0_OR_GREATER
+            if (x is IReadOnlySet<string> leftReadOnlySet && y is IReadOnlySet<string> rightReadOnlySet)
+            {
+                return new HashSet<string>(leftReadOnlySet, StringComparer.Ordinal).SetEquals(rightReadOnlySet);
+            }
+#endif
+
+            // Only compare collections as ordered sequences when both expose IList semantics.
+            // Dictionaries are handled above and supported string sets are handled separately.
+            if ((x is IEnumerable && x is not string && x is not IList) ||
+                (y is IEnumerable && y is not string && y is not IList))
             {
                 return false;
             }
@@ -304,18 +340,20 @@ namespace Microsoft.OpenApi
 
         private static bool TryGetDictionaryEntries(
             object value,
-            out Dictionary<object, object?> entries)
+            out List<KeyValuePair<object, object?>> entries)
         {
-            entries = new Dictionary<object, object?>(new DictionaryKeyComparer());
+            entries = new List<KeyValuePair<object, object?>>();
 
             if (value is IDictionary dictionary)
             {
                 foreach (DictionaryEntry entry in dictionary)
                 {
-                    if (entry.Key is null || !entries.TryAdd(entry.Key, entry.Value))
+                    if (entry.Key is null)
                     {
                         return false;
                     }
+
+                    entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
                 }
 
                 return true;
@@ -325,37 +363,10 @@ namespace Microsoft.OpenApi
             {
                 foreach (var entry in genericDictionary)
                 {
-                    if (entry.Key is null || !entries.TryAdd(entry.Key, entry.Value))
-                    {
-                        return false;
-                    }
+                    entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
                 }
 
                 return true;
-            }
-
-            return false;
-        }
-        private static bool IsUnorderedCollection(object value)
-        {
-            if (value is IDictionary)
-            {
-                return true;
-            }
-
-            foreach (var interfaceType in value.GetType().GetInterfaces())
-            {
-                if (interfaceType.IsGenericType)
-                {
-                    var definition = interfaceType.GetGenericTypeDefinition();
-                    if (definition == typeof(ISet<>) ||
-                        definition == typeof(IReadOnlySet<>) ||
-                        definition == typeof(IDictionary<,>) ||
-                        definition == typeof(IReadOnlyDictionary<,>))
-                    {
-                        return true;
-                    }
-                }
             }
 
             return false;
@@ -435,26 +446,6 @@ namespace Microsoft.OpenApi
                 AreEqual(left.Else, right.Else, visited) &&
                 AreEqual(left.Const, right.Const, visited) &&
                 left.WasConstExplicitlySet == right.WasConstExplicitlySet;
-        }
-
-        private sealed class DictionaryKeyComparer : IEqualityComparer<object>
-        {
-            public new bool Equals(object? x, object? y)
-            {
-                if (x is string leftKey && y is string rightKey)
-                {
-                    return StringComparer.Ordinal.Equals(leftKey, rightKey);
-                }
-
-                return object.Equals(x, y);
-            }
-
-            public int GetHashCode(object obj)
-            {
-                return obj is string key
-                    ? StringComparer.Ordinal.GetHashCode(key)
-                    : obj.GetHashCode();
-            }
         }
 
         private readonly struct ReferencePair : IEquatable<ReferencePair>
