@@ -349,7 +349,9 @@ namespace Microsoft.OpenApi
         private static bool IsOrderedCollection(object value)
         {
             return value is IList || value is IList<IOpenApiSchema> ||
-                value is IList<JsonNode>;
+                value is IList<JsonNode> ||
+                (value.GetType().IsGenericType &&
+                 value.GetType().GetGenericTypeDefinition() == typeof(System.ArraySegment<>));
         }
 
         private static bool TryGetDictionaryEntries(

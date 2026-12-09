@@ -95,4 +95,26 @@ public class OpenApiSchemaEqualityComparerTests
 
         Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
     }
+
+    [Fact]
+    public void Equals_ArraySegmentAndListInMetadata_AreEqual()
+    {
+        var left = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new System.ArraySegment<string>(new[] { "one", "two" })
+            }
+        };
+
+        var right = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new List<string> { "one", "two" }
+            }
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
 }
