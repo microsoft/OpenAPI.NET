@@ -169,4 +169,48 @@ public class OpenApiSchemaEqualityComparerTests
 
         Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
     }
+
+    [Fact]
+    public void Equals_GenericOnlyReadOnlyDictionariesWithStringKeys_AreEqual()
+    {
+        var left = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new GenericOnlyReadOnlyDictionary<string, object>(
+                    new Dictionary<string, object> { ["first"] = "one", ["second"] = 2 })
+            }
+        };
+
+        var right = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new GenericOnlyReadOnlyDictionary<string, object>(
+                    new Dictionary<string, object> { ["second"] = 2, ["first"] = "one" })
+            }
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
+
+    private sealed class GenericOnlyReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
+        where TKey : notnull
+    {
+        private readonly Dictionary<TKey, TValue> _values;
+
+        public GenericOnlyReadOnlyDictionary(Dictionary<TKey, TValue> values)
+        {
+            _values = values;
+        }
+
+        public TValue this[TKey key] => _values[key];
+        public IEnumerable<TKey> Keys => _values.Keys;
+        public IEnumerable<TValue> Values => _values.Values;
+        public int Count => _values.Count;
+        public bool ContainsKey(TKey key) => _values.ContainsKey(key);
+        public bool TryGetValue(TKey key, out TValue value) => _values.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => _values.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 }
