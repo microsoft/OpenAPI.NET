@@ -96,6 +96,16 @@ namespace Microsoft.OpenApi
                 return false;
             }
 
+            if (x is Uri leftUri && y is Uri rightUri)
+            {
+                return Uri.Compare(
+                    leftUri,
+                    rightUri,
+                    UriComponents.AbsoluteUri | UriComponents.Fragment,
+                    UriFormat.SafeUnescaped,
+                    StringComparison.OrdinalIgnoreCase) == 0;
+            }
+
             if (x is JsonNode xNode && y is JsonNode yNode)
             {
                 return JsonNode.DeepEquals(xNode, yNode);
@@ -248,6 +258,7 @@ namespace Microsoft.OpenApi
                 // Match them by key directly instead of scanning every right-hand entry.
                 var rightStringEntries = new Dictionary<string, object?>(StringComparer.Ordinal);
                 var allKeysAreStrings = true;
+                var hasDuplicateStringKeys = false;
 
                 foreach (var rightEntry in rightDictionaryEntries)
                 {
@@ -257,22 +268,33 @@ namespace Microsoft.OpenApi
                         break;
                     }
 
-                    rightStringEntries.Add(rightKey, rightEntry.Value);
+                    if (!rightStringEntries.TryAdd(rightKey, rightEntry.Value))
+                    {
+                        hasDuplicateStringKeys = true;
+                    }
                 }
 
-                if (allKeysAreStrings)
+                var leftStringKeys = new HashSet<string>(StringComparer.Ordinal);
+                if (allKeysAreStrings && !hasDuplicateStringKeys)
                 {
                     foreach (var leftEntry in leftDictionaryEntries)
                     {
                         if (leftEntry.Key is not string leftKey ||
+                            !leftStringKeys.Add(leftKey) ||
                             !rightStringEntries.TryGetValue(leftKey, out var rightValue) ||
                             !AreEqual(leftEntry.Value, rightValue, visited))
                         {
-                            return false;
+                            allKeysAreStrings = false;
+                            break;
                         }
+
+                        rightStringEntries.Remove(leftKey);
                     }
 
-                    return true;
+                    if (allKeysAreStrings)
+                    {
+                        return rightStringEntries.Count == 0;
+                    }
                 }
 
                 var matchedEntries = new bool[rightDictionaryEntries.Count];
@@ -400,9 +422,9 @@ namespace Microsoft.OpenApi
                 return true;
             }
 
-            if (value is IDictionary<string, object?> genericDictionary)
+            if (value is IReadOnlyDictionary<string, object?> readOnlyDictionary)
             {
-                foreach (var entry in genericDictionary)
+                foreach (var entry in readOnlyDictionary)
                 {
                     entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
                 }
@@ -410,45 +432,11 @@ namespace Microsoft.OpenApi
                 return true;
             }
 
-            // Support dictionaries that implement only generic dictionary interfaces.
-            // Their IEnumerable surface yields KeyValuePair<TKey, TValue> values.
-            var interfaces = value.GetType().GetInterfaces();
-            foreach (var interfaceType in interfaces)
+            if (value is IDictionary<string, object?> genericDictionary)
             {
-                if (!interfaceType.IsGenericType)
+                foreach (var entry in genericDictionary)
                 {
-                    continue;
-                }
-
-                var genericType = interfaceType.GetGenericTypeDefinition();
-                if (genericType != typeof(IDictionary<,>) &&
-                    genericType != typeof(IReadOnlyDictionary<,>))
-                {
-                    continue;
-                }
-
-                if (value is not IEnumerable enumerable)
-                {
-                    return false;
-                }
-
-                foreach (var item in enumerable)
-                {
-                    if (item is null)
-                    {
-                        return false;
-                    }
-
-                    var itemType = item.GetType();
-                    var key = itemType.GetProperty("Key")?.GetValue(item);
-                    var itemValue = itemType.GetProperty("Value")?.GetValue(item);
-
-                    if (key is null)
-                    {
-                        return false;
-                    }
-
-                    entries.Add(new KeyValuePair<object, object?>(key, itemValue));
+                    entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
                 }
 
                 return true;
