@@ -103,7 +103,7 @@ namespace Microsoft.OpenApi
                     rightUri,
                     UriComponents.AbsoluteUri | UriComponents.Fragment,
                     UriFormat.SafeUnescaped,
-                    StringComparison.OrdinalIgnoreCase) == 0;
+                    StringComparison.Ordinal) == 0;
             }
 
             if (x is JsonNode xNode && y is JsonNode yNode)
@@ -281,23 +281,32 @@ namespace Microsoft.OpenApi
                 var leftStringKeys = new HashSet<string>(StringComparer.Ordinal);
                 if (allKeysAreStrings && !hasDuplicateStringKeys)
                 {
+                    // Validate the complete key set before comparing values. If a value
+                    // comparison fails, do not retry it through the general matcher with
+                    // a visited set that now contains the failed reference pair.
                     foreach (var leftEntry in leftDictionaryEntries)
                     {
                         if (leftEntry.Key is not string leftKey ||
                             !leftStringKeys.Add(leftKey) ||
-                            !rightStringEntries.TryGetValue(leftKey, out var rightValue) ||
-                            !AreEqual(leftEntry.Value, rightValue, visited))
+                            !rightStringEntries.ContainsKey(leftKey))
                         {
                             allKeysAreStrings = false;
                             break;
                         }
-
-                        rightStringEntries.Remove(leftKey);
                     }
 
                     if (allKeysAreStrings)
                     {
-                        return rightStringEntries.Count == 0;
+                        foreach (var leftEntry in leftDictionaryEntries)
+                        {
+                            var leftKey = (string)leftEntry.Key;
+                            if (!AreEqual(leftEntry.Value, rightStringEntries[leftKey], visited))
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
                     }
                 }
 
