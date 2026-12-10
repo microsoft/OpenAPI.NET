@@ -244,6 +244,37 @@ namespace Microsoft.OpenApi
                     return false;
                 }
 
+                // String-keyed maps are the common case for schema properties and metadata.
+                // Match them by key directly instead of scanning every right-hand entry.
+                var rightStringEntries = new Dictionary<string, object?>(StringComparer.Ordinal);
+                var allKeysAreStrings = true;
+
+                foreach (var rightEntry in rightDictionaryEntries)
+                {
+                    if (rightEntry.Key is not string rightKey)
+                    {
+                        allKeysAreStrings = false;
+                        break;
+                    }
+
+                    rightStringEntries.Add(rightKey, rightEntry.Value);
+                }
+
+                if (allKeysAreStrings)
+                {
+                    foreach (var leftEntry in leftDictionaryEntries)
+                    {
+                        if (leftEntry.Key is not string leftKey ||
+                            !rightStringEntries.TryGetValue(leftKey, out var rightValue) ||
+                            !AreEqual(leftEntry.Value, rightValue, visited))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+
                 var matchedEntries = new bool[rightDictionaryEntries.Count];
 
                 foreach (var leftEntry in leftDictionaryEntries)
@@ -258,21 +289,9 @@ namespace Microsoft.OpenApi
                         }
 
                         var rightEntry = rightDictionaryEntries[i];
-
-                        // Reject mismatched string keys before copying the visited graph.
-                        if (leftEntry.Key is string leftKey &&
-                            rightEntry.Key is string rightKey &&
-                            !StringComparer.Ordinal.Equals(leftKey, rightKey))
-                        {
-                            continue;
-                        }
-
                         var candidateVisited = new HashSet<ReferencePair>(visited);
-                        var keysEqual =
-                            leftEntry.Key is string && rightEntry.Key is string ||
-                            AreEqual(leftEntry.Key, rightEntry.Key, candidateVisited);
 
-                        if (keysEqual &&
+                        if (AreEqual(leftEntry.Key, rightEntry.Key, candidateVisited) &&
                             AreEqual(leftEntry.Value, rightEntry.Value, candidateVisited))
                         {
                             visited.UnionWith(candidateVisited);
@@ -386,6 +405,50 @@ namespace Microsoft.OpenApi
                 foreach (var entry in genericDictionary)
                 {
                     entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
+                }
+
+                return true;
+            }
+
+            // Support dictionaries that implement only generic dictionary interfaces.
+            // Their IEnumerable surface yields KeyValuePair<TKey, TValue> values.
+            var interfaces = value.GetType().GetInterfaces();
+            foreach (var interfaceType in interfaces)
+            {
+                if (!interfaceType.IsGenericType)
+                {
+                    continue;
+                }
+
+                var genericType = interfaceType.GetGenericTypeDefinition();
+                if (genericType != typeof(IDictionary<,>) &&
+                    genericType != typeof(IReadOnlyDictionary<,>))
+                {
+                    continue;
+                }
+
+                if (value is not IEnumerable enumerable)
+                {
+                    return false;
+                }
+
+                foreach (var item in enumerable)
+                {
+                    if (item is null)
+                    {
+                        return false;
+                    }
+
+                    var itemType = item.GetType();
+                    var key = itemType.GetProperty("Key")?.GetValue(item);
+                    var itemValue = itemType.GetProperty("Value")?.GetValue(item);
+
+                    if (key is null)
+                    {
+                        return false;
+                    }
+
+                    entries.Add(new KeyValuePair<object, object?>(key, itemValue));
                 }
 
                 return true;
