@@ -194,6 +194,45 @@ public class OpenApiSchemaEqualityComparerTests
         Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
     }
 
+    [Fact]
+    public void Equals_DictionariesWithOrdinalDuplicateStringKeys_UsesOneToOneMatching()
+    {
+        var leftValues = new Dictionary<string, object>(ReferenceEqualityComparer.Instance)
+        {
+            [new string("a".ToCharArray())] = 1,
+            [new string("a".ToCharArray())] = 1
+        };
+        var rightValues = new Dictionary<string, object>(ReferenceEqualityComparer.Instance)
+        {
+            [new string("a".ToCharArray())] = 1,
+            [new string("b".ToCharArray())] = 1
+        };
+
+        var left = new OpenApiSchema { Metadata = new Dictionary<string, object> { ["values"] = leftValues } };
+        var right = new OpenApiSchema { Metadata = new Dictionary<string, object> { ["values"] = rightValues } };
+
+        Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+        Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(right, left));
+    }
+
+    [Fact]
+    public void Equals_UrisWithDifferentFragments_AreNotEqual()
+    {
+        var comparer = OpenApiSchemaEqualityComparer.Instance;
+
+        Assert.False(comparer.Equals(
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/schema#one") },
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/schema#two") }));
+
+        Assert.False(comparer.Equals(
+            new OpenApiSchema { ExternalDocs = new OpenApiExternalDocs { Url = new System.Uri("https://example.com/docs#one") } },
+            new OpenApiSchema { ExternalDocs = new OpenApiExternalDocs { Url = new System.Uri("https://example.com/docs#two") } }));
+
+        Assert.False(comparer.Equals(
+            new OpenApiSchema { Xml = new OpenApiXml { Namespace = new System.Uri("https://example.com/xml#one") } },
+            new OpenApiSchema { Xml = new OpenApiXml { Namespace = new System.Uri("https://example.com/xml#two") } }));
+    }
+
     private sealed class GenericOnlyReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
         where TKey : notnull
     {
