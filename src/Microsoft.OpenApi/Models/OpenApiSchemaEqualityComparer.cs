@@ -268,9 +268,13 @@ namespace Microsoft.OpenApi
                         break;
                     }
 
-                    if (!rightStringEntries.TryAdd(rightKey, rightEntry.Value))
+                    if (rightStringEntries.ContainsKey(rightKey))
                     {
                         hasDuplicateStringKeys = true;
+                    }
+                    else
+                    {
+                        rightStringEntries.Add(rightKey, rightEntry.Value);
                     }
                 }
 
