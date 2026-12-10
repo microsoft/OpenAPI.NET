@@ -233,6 +233,42 @@ public class OpenApiSchemaEqualityComparerTests
             new OpenApiSchema { Xml = new OpenApiXml { Namespace = new System.Uri("https://example.com/xml#two") } }));
     }
 
+    [Fact]
+    public void Equals_DictionariesWithDifferentNestedSchemaValues_AreNotEqual()
+    {
+        var left = new OpenApiSchema
+        {
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["name"] = new OpenApiSchema { Type = JsonSchemaType.String }
+            }
+        };
+
+        var right = new OpenApiSchema
+        {
+            Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["name"] = new OpenApiSchema { Type = JsonSchemaType.Integer }
+            }
+        };
+
+        Assert.False(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
+
+    [Fact]
+    public void Equals_UrisWithDifferentPathOrFragmentCasing_AreNotEqual()
+    {
+        var comparer = OpenApiSchemaEqualityComparer.Instance;
+
+        Assert.False(comparer.Equals(
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/schema#Name") },
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/schema#name") }));
+
+        Assert.False(comparer.Equals(
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/Schema") },
+            new OpenApiSchema { Schema = new System.Uri("https://example.com/schema") }));
+    }
+
     private sealed class GenericOnlyReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
         where TKey : notnull
     {
