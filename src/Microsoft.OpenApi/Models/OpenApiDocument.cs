@@ -195,7 +195,7 @@ namespace Microsoft.OpenApi
         /// <param name="writer"></param>
         public void SerializeAsV32(IOpenApiWriter writer)
         {
-            SerializeAsV3X(writer, "3.2.0", OpenApiSpecVersion.OpenApi3_2, (w, element) => element.SerializeAsV32(w), (w, referenceElement) => referenceElement.SerializeAsV32(w));
+            SerializeAsV3X(writer, "3.2.1", OpenApiSpecVersion.OpenApi3_2, (w, element) => element.SerializeAsV32(w), (w, referenceElement) => referenceElement.SerializeAsV32(w));
         }
 
         /// <summary>

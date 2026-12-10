@@ -17,6 +17,22 @@ namespace Microsoft.OpenApi.Readers.Tests.V32Tests
     {
         private const string SampleFolderPath = "V32Tests/Samples/OpenApiDocument/";
 
+        [Theory]
+        [InlineData("3.2.0")]
+        [InlineData("3.2.1")]
+        public async Task ParseDocumentAcceptsEveryV32PatchVersionAndWritesTheLatestOne(string version)
+        {
+            var result = OpenApiDocument.Parse(
+                """{"openapi": "VERSION", "info": {"title": "test", "version": "1.0.0"}, "paths": {}}""".Replace("VERSION", version),
+                "json");
+
+            Assert.Empty(result.Diagnostic.Errors);
+            Assert.Equal(OpenApiSpecVersion.OpenApi3_2, result.Diagnostic.SpecificationVersion);
+
+            var written = await result.Document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2, TestContext.Current.CancellationToken);
+            Assert.Contains("\"openapi\": \"3.2.1\"", written);
+        }
+
         [Fact]
         public void ParseDocumentWithMalformedReferenceShouldYieldExpectedDiagnostic()
         {
