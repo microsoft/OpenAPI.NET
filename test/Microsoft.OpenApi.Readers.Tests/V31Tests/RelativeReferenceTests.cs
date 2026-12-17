@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -746,6 +747,387 @@ components:
             var parentSchemaRef = Assert.IsType<OpenApiSchemaReference>(categorySchema.Properties["parent"]);
             Assert.Equal("#/components/schemas/Category", parentSchemaRef.Reference.ReferenceV3);
             Assert.NotNull(parentSchemaRef.Target);
+        }
+
+        [Fact]
+        public void ParseDocumentWithRelativeReferenceWithoutFragmentDoesNotThrowUriFormatException()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.1",
+              "info": { "title": "Repro", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Request": {
+                    "type": "object",
+                    "properties": { "attemptId": { "$ref": "schemas/uuid.schema.json" } }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            var diagnostic = readResult.Diagnostic;
+
+            Assert.NotNull(doc);
+            Assert.Empty(diagnostic.Errors);
+
+            var requestSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Request"]);
+            var attemptIdRef = Assert.IsType<OpenApiSchemaReference>(requestSchema.Properties["attemptId"]);
+            Assert.True(attemptIdRef.Reference.IsExternal);
+            Assert.Equal("schemas/uuid.schema.json", attemptIdRef.Reference.ExternalResource);
+            Assert.Equal("schemas/uuid.schema.json", attemptIdRef.Reference.Id);
+
+            Assert.Null(attemptIdRef.Target);
+
+            using var writer = new StringWriter();
+            doc.SerializeAsV31(new OpenApiJsonWriter(writer));
+            var serialized = writer.ToString();
+            Assert.Contains("\"$ref\": \"schemas/uuid.schema.json\"", serialized);
+            Assert.DoesNotContain("#/components/schemas/schemas/uuid.schema.json", serialized);
+        }
+
+        [Fact]
+        public void ParseDocumentWithExternalNonSchemaReferenceCollidingWithDocumentNamePreservesComponentFragment()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.1",
+              "info": { "title": "Repro", "version": "1" },
+              "paths": {
+                "/items": {
+                  "get": {
+                    "parameters": [
+                      { "$ref": "common.json#/components/parameters/common.json" }
+                    ],
+                    "responses": {
+                      "200": { "$ref": "common.json#/components/responses/common.json" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            var diagnostic = readResult.Diagnostic;
+
+            Assert.NotNull(doc);
+            Assert.Empty(diagnostic.Errors);
+
+            var pathItem = doc.Paths["/items"];
+            var operation = pathItem.Operations[HttpMethod.Get];
+
+            var paramRef = Assert.IsType<OpenApiParameterReference>(operation.Parameters[0]);
+            Assert.True(paramRef.Reference.IsExternal);
+            Assert.Equal("common.json", paramRef.Reference.ExternalResource);
+            Assert.Equal("common.json", paramRef.Reference.Id);
+            Assert.Equal("common.json#/components/parameters/common.json", paramRef.Reference.ReferenceV3);
+
+            var responseRef = Assert.IsType<OpenApiResponseReference>(operation.Responses["200"]);
+            Assert.True(responseRef.Reference.IsExternal);
+            Assert.Equal("common.json", responseRef.Reference.ExternalResource);
+            Assert.Equal("common.json", responseRef.Reference.Id);
+            Assert.Equal("common.json#/components/responses/common.json", responseRef.Reference.ReferenceV3);
+
+            using var writer = new StringWriter();
+            doc.SerializeAsV31(new OpenApiJsonWriter(writer));
+            var serialized = writer.ToString();
+            Assert.Contains("\"$ref\": \"common.json#/components/parameters/common.json\"", serialized);
+            Assert.Contains("\"$ref\": \"common.json#/components/responses/common.json\"", serialized);
+            Assert.DoesNotContain("\"$ref\": \"common.json\"", serialized);
+        }
+
+        [Fact]
+        public void ParseRelativePointerWithComponentsPropertyNameResolvesSubschema()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.1",
+              "info": { "title": "Components property test", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Foo": {
+                    "type": "object",
+                    "properties": {
+                      "components": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "integer" }
+                        }
+                      },
+                      "idCopy": { "$ref": "#/properties/components/properties/id" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+            Assert.Empty(readResult.Diagnostic.Errors);
+
+            var fooSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Foo"]);
+            var idCopyRef = Assert.IsType<OpenApiSchemaReference>(fooSchema.Properties["idCopy"]);
+
+            Assert.Equal("#/components/schemas/Foo/properties/components/properties/id", idCopyRef.Reference.ReferenceV3);
+            Assert.NotNull(idCopyRef.Target);
+            Assert.Equal(JsonSchemaType.Integer, idCopyRef.Target.Type);
+        }
+
+        [Fact]
+        public void ParseOpenApi30StandaloneRelativeReferenceWithDirectoryResolvesAgainstWorkspace()
+        {
+            var openApi = """
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "V30 relative standalone", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Request": {
+                    "type": "object",
+                    "properties": {
+                      "attemptId": { "$ref": "schemas/uuid.schema.json" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+            Assert.Empty(readResult.Diagnostic.Errors);
+            doc.BaseUri = new Uri("https://example.com/api/openapi.json");
+
+            var targetSchema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" };
+            doc.Workspace.RegisterComponent("https://example.com/api/schemas/uuid.schema.json", targetSchema);
+
+            var requestSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Request"]);
+            var attemptIdRef = Assert.IsType<OpenApiSchemaReference>(requestSchema.Properties["attemptId"]);
+
+            Assert.True(attemptIdRef.Reference.IsExternal);
+            Assert.Equal("schemas/uuid.schema.json", attemptIdRef.Reference.ExternalResource);
+            Assert.Equal("uuid.schema.json", attemptIdRef.Reference.Id);
+            Assert.Equal("schemas/uuid.schema.json", attemptIdRef.Reference.ReferenceV3);
+            Assert.Same(targetSchema, attemptIdRef.Target);
+        }
+
+        [Fact]
+        public void SchemaRefByBareNameDoesNotResolveLocalSchema()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Bare name ref test", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Dog": { "type": "string" },
+                  "Owner": {
+                    "type": "object",
+                    "properties": {
+                      "pet": { "$ref": "Dog" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var ownerSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Owner"]);
+            var petRef = Assert.IsType<OpenApiSchemaReference>(ownerSchema.Properties["pet"]);
+
+            Assert.True(petRef.Reference.IsExternal);
+            Assert.Null(petRef.Target);
+        }
+
+        [Fact]
+        public async Task FragmentlessRefWithDynamicRefPreservesRefAndResolvesRefTarget()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Combined ref and dynamicRef", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "DynamicNode": {
+                    "type": "object",
+                    "$dynamicAnchor": "node"
+                  },
+                  "Holder": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "$ref": "uuid.schema.json",
+                        "$dynamicRef": "#node"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+            doc.BaseUri = new Uri("https://example.com/api/openapi.json");
+
+            var refTarget = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" };
+            doc.Workspace.RegisterComponent("https://example.com/api/uuid.schema.json", refTarget);
+
+            var holder = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Holder"]);
+            var itemRef = Assert.IsType<OpenApiSchemaReference>(holder.Properties["item"]);
+
+            Assert.False(itemRef.Reference.IsDynamicRefOnly);
+            Assert.Same(refTarget, itemRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"uuid.schema.json\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#node\"", serialized);
+        }
+
+        [Fact]
+        public async Task EqualRefAndDynamicRefPreservesRefAndResolvesComponentTarget()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Equal ref and dynamicRef", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Foo": {
+                    "type": "string"
+                  },
+                  "Holder": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "$ref": "#/components/schemas/Foo",
+                        "$dynamicRef": "#/components/schemas/Foo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var foo = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Foo"]);
+            var holder = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Holder"]);
+            var itemRef = Assert.IsType<OpenApiSchemaReference>(holder.Properties["item"]);
+
+            Assert.False(itemRef.Reference.IsDynamicRefOnly);
+            Assert.Same(foo, itemRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
+        }
+
+        [Fact]
+        public void ParsedSecuritySchemeReferenceAsRequirementKeySerializesSchemeId()
+        {
+            var openApi = """
+            {
+              "openapi": "3.1.0",
+              "info": { "title": "Security requirement key", "version": "1" },
+              "paths": {
+                "/test": {
+                  "get": {
+                    "security": [
+                      { "Auth": [] }
+                    ],
+                    "responses": {
+                      "200": { "description": "OK" }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "securitySchemes": {
+                  "Auth": {
+                    "type": "http",
+                    "scheme": "bearer"
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var parsedSchemeRef = doc.Paths["/test"].Operations[HttpMethod.Get].Security[0].Keys.First();
+            var reusedRequirement = new OpenApiSecurityRequirement
+            {
+                [parsedSchemeRef] = []
+            };
+
+            foreach (Action<IOpenApiWriter> serialize in new Action<IOpenApiWriter>[]
+            {
+                reusedRequirement.SerializeAsV3,
+                reusedRequirement.SerializeAsV31,
+                reusedRequirement.SerializeAsV32
+            })
+            {
+                using var sw = new System.IO.StringWriter();
+                var writer = new OpenApiJsonWriter(sw);
+                serialize(writer);
+                var json = sw.ToString();
+                Assert.Contains("\"Auth\": [", json);
+                Assert.DoesNotContain("#/components/securitySchemes/Auth", json);
+            }
+        }
+
+        [Fact]
+        public async Task PublicConstructorComponentRefWithEqualDynamicRefRetainsRefAndResolvesTarget()
+        {
+            var foo = new OpenApiSchema { Type = JsonSchemaType.Object };
+            var doc = new OpenApiDocument
+            {
+                Info = new OpenApiInfo { Title = "Public constructor", Version = "1" }
+            };
+            doc.AddComponent("Foo", foo);
+
+            var schemaRef = new OpenApiSchemaReference("Foo", doc)
+            {
+                DynamicRef = "#/components/schemas/Foo"
+            };
+            doc.AddComponent("Holder", new OpenApiSchema
+            {
+                Type = JsonSchemaType.Object,
+                Properties = new Dictionary<string, IOpenApiSchema> { ["item"] = schemaRef }
+            });
+            doc.RegisterComponents();
+
+            Assert.False(schemaRef.Reference.IsDynamicRefOnly);
+            Assert.Same(foo, schemaRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
         }
     }
 }

@@ -744,6 +744,99 @@ namespace Microsoft.OpenApi.Readers.Tests.OpenApiWorkspaceTests
                 }
             }, petSchemaTarget);
         }
+
+        [Fact]
+        public async Task LoadDocumentAsync_WhenLoaderThrowsOperationCanceledException_PropagatesCancellation()
+        {
+            var settings = new OpenApiReaderSettings
+            {
+                LoadExternalRefs = true,
+                CustomExternalLoader = new CancellingStreamLoader(),
+                BaseUrl = new("file://c:\\"),
+            };
+            settings.AddYamlReader();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await OpenApiDocument.LoadAsync("V3Tests/Samples/OpenApiWorkspace/TodoMain.yaml", settings, token: TestContext.Current.CancellationToken));
+        }
+
+        [Fact]
+        public async Task LoadDocumentAsync_WhenCancellationTokenCanceled_PropagatesCancellation()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var settings = new OpenApiReaderSettings
+            {
+                LoadExternalRefs = true,
+                CustomExternalLoader = new ResourceLoader(),
+                BaseUrl = new("file://c:\\"),
+            };
+            settings.AddYamlReader();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await OpenApiDocument.LoadAsync("V3Tests/Samples/OpenApiWorkspace/TodoMain.yaml", settings, token: cts.Token));
+        }
+
+        [Fact]
+        public async Task LoadDocumentWithManyExternalFragmentReferencesLoadsTargetDocumentOnceAsync()
+        {
+            const int referenceCount = 5000;
+            var loader = new RecordingLoader();
+            loader.Documents["http://example.test/common.json"] = """
+                {
+                  "openapi": "3.1.0",
+                  "info": { "title": "Common", "version": "1.0.0" },
+                  "components": {
+                    "schemas": {
+                      "Item": { "type": "string" }
+                    }
+                  }
+                }
+                """;
+
+            var properties = string.Join(
+                ",\n",
+                Enumerable.Range(0, referenceCount).Select(i => $"\"prop{i}\": {{ \"$ref\": \"common.json#/components/schemas/Item\" }}"));
+            var mainDoc = $$"""
+                {
+                  "openapi": "3.1.0",
+                  "info": { "title": "Main", "version": "1.0.0" },
+                  "components": {
+                    "schemas": {
+                      "Container": {
+                        "type": "object",
+                        "properties": {
+                          {{properties}}
+                        }
+                      }
+                    }
+                  }
+                }
+                """;
+
+            var settings = new OpenApiReaderSettings
+            {
+                LoadExternalRefs = true,
+                CustomExternalLoader = loader,
+                BaseUrl = new("http://example.test/"),
+            };
+
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(mainDoc));
+            var result = await OpenApiDocument.LoadAsync(stream, OpenApiConstants.Json, settings, cancellationToken: TestContext.Current.CancellationToken);
+
+            Assert.NotNull(result.Document);
+            Assert.Empty(result.Diagnostic.Errors);
+            Assert.Single(loader.Requests);
+            Assert.Equal("http://example.test/common.json", loader.Requests[0].AbsoluteUri);
+        }
+    }
+
+    public class CancellingStreamLoader : IStreamLoader
+    {
+        public Stream Load(Uri uri) => throw new OperationCanceledException();
+        public Task<Stream> LoadAsync(Uri baseUrl, Uri uri, CancellationToken cancellationToken = default)
+            => Task.FromException<Stream>(new OperationCanceledException(cancellationToken));
     }
 
     public class MockLoader : IStreamLoader
