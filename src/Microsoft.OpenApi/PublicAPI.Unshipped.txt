@@ -1,1 +1,4 @@
 #nullable enable
+Microsoft.OpenApi.OpenApiSchema.Equals(Microsoft.OpenApi.OpenApiSchema? other) -> bool
+override Microsoft.OpenApi.OpenApiSchema.Equals(object? obj) -> bool
+override Microsoft.OpenApi.OpenApiSchema.GetHashCode() -> int

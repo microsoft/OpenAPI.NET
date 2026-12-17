@@ -19,7 +19,7 @@ namespace Microsoft.OpenApi
     /// - Serialization: To produce something functionally equivalent to boolean schemas, create an empty <see cref="OpenApiSchema"/>
     ///   for "true" behavior, or create a schema with only <see cref="Not"/> set to an empty schema for "false" behavior.
     /// </summary>
-    public class OpenApiSchema : IOpenApiExtensible, IOpenApiSchema, IOpenApiSchemaMissingProperties, IOpenApiSchemaWithUnevaluatedProperties, IMetadataContainer
+    public class OpenApiSchema : IEquatable<OpenApiSchema>, IOpenApiExtensible, IOpenApiSchema, IOpenApiSchemaMissingProperties, IOpenApiSchemaWithUnevaluatedProperties, IMetadataContainer
     {
         private static readonly IEnumerable<JsonNode> s_singleNullElementList = [JsonNullSentinel.JsonNull];
 
@@ -1159,6 +1159,25 @@ namespace Microsoft.OpenApi
 #else
         private static readonly Array jsonSchemaTypeValues = System.Enum.GetValues(typeof(JsonSchemaType));
 #endif
+
+        /// <inheritdoc/>
+        public bool Equals(OpenApiSchema? other)
+        {
+            return other is not null &&
+                OpenApiSchemaEqualityComparer.Instance.Equals(this, other);
+        }
+
+        /// <inheritdoc/>
+        public override bool Equals(object? obj)
+        {
+            return obj is OpenApiSchema other && Equals(other);
+        }
+
+        /// <inheritdoc/>
+        public override int GetHashCode()
+        {
+            return OpenApiSchemaEqualityComparer.Instance.GetHashCode(this);
+        }
 
         /// <inheritdoc/>
         public IOpenApiSchema CreateShallowCopy()
