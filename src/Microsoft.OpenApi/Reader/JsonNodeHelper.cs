@@ -83,8 +83,8 @@ namespace Microsoft.OpenApi.Reader
                 try
                 {
                     context.StartObject(key);
-                    value = n.Value is JsonObject jsonObject
-                        ? map(jsonObject, hostDocument, context)
+                    value = n.Value is JsonNode jsonValue
+                        ? map(jsonValue, hostDocument, context)
                         : default!;
                 }
                 finally
@@ -170,7 +170,14 @@ namespace Microsoft.OpenApi.Reader
 
             var scalarNode = node is JsonValue value ? value : throw new OpenApiException("Expected scalar value.");
 
-            return Convert.ToString(scalarNode.GetValue<object>(), CultureInfo.InvariantCulture);
+            var result = Convert.ToString(scalarNode.GetValue<object>(), CultureInfo.InvariantCulture);
+
+            if (result == "The parameters of editMessageText.")
+            {
+                result += "";
+            }
+
+            return result;
         }
 
         public static string? GetReferencePointer(this JsonObject jsonObject)
