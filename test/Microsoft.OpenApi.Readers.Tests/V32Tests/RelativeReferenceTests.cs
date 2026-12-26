@@ -678,5 +678,128 @@ components:
             Assert.Equal("#/components/schemas/Category", parentSchemaRef.Reference.ReferenceV3);
             Assert.NotNull(parentSchemaRef.Target);
         }
+
+        [Fact]
+        public void SchemaRefByBareNameDoesNotResolveLocalSchema()
+        {
+            var openApi = """
+            {
+              "openapi": "3.2.0",
+              "info": { "title": "Bare name ref test", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Dog": { "type": "string" },
+                  "Owner": {
+                    "type": "object",
+                    "properties": {
+                      "pet": { "$ref": "Dog" }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var ownerSchema = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Owner"]);
+            var petRef = Assert.IsType<OpenApiSchemaReference>(ownerSchema.Properties["pet"]);
+
+            Assert.True(petRef.Reference.IsExternal);
+            Assert.Null(petRef.Target);
+        }
+
+        [Fact]
+        public async Task FragmentlessRefWithDynamicRefPreservesRefAndResolvesRefTarget()
+        {
+            var openApi = """
+            {
+              "openapi": "3.2.0",
+              "info": { "title": "Combined ref and dynamicRef", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "DynamicNode": {
+                    "type": "object",
+                    "$dynamicAnchor": "node"
+                  },
+                  "Holder": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "$ref": "uuid.schema.json",
+                        "$dynamicRef": "#node"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+            doc.BaseUri = new Uri("https://example.com/api/openapi.json");
+
+            var refTarget = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" };
+            doc.Workspace.RegisterComponent("https://example.com/api/uuid.schema.json", refTarget);
+
+            var holder = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Holder"]);
+            var itemRef = Assert.IsType<OpenApiSchemaReference>(holder.Properties["item"]);
+
+            Assert.False(itemRef.Reference.IsDynamicRefOnly);
+            Assert.Same(refTarget, itemRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"uuid.schema.json\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#node\"", serialized);
+        }
+
+        [Fact]
+        public async Task EqualRefAndDynamicRefPreservesRefAndResolvesComponentTarget()
+        {
+            var openApi = """
+            {
+              "openapi": "3.2.0",
+              "info": { "title": "Equal ref and dynamicRef", "version": "1" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Foo": {
+                    "type": "string"
+                  },
+                  "Holder": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "$ref": "#/components/schemas/Foo",
+                        "$dynamicRef": "#/components/schemas/Foo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+            var readResult = OpenApiDocument.Parse(openApi, "json");
+            var doc = readResult.Document;
+            Assert.NotNull(doc);
+
+            var foo = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Foo"]);
+            var holder = Assert.IsType<OpenApiSchema>(doc.Components.Schemas["Holder"]);
+            var itemRef = Assert.IsType<OpenApiSchemaReference>(holder.Properties["item"]);
+
+            Assert.False(itemRef.Reference.IsDynamicRefOnly);
+            Assert.Same(foo, itemRef.Target);
+
+            var serialized = await doc.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2, TestContext.Current.CancellationToken);
+            Assert.Contains("\"$ref\": \"#/components/schemas/Foo\"", serialized);
+            Assert.Contains("\"$dynamicRef\": \"#/components/schemas/Foo\"", serialized);
+        }
     }
 }
