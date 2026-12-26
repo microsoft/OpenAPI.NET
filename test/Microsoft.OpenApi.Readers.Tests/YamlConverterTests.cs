@@ -32,6 +32,24 @@ public class YamlConverterTests
     }
 
     [Fact]
+    public void EmptyPlainAndQuotedScalarsRemainDistinctAfterRoundTrip()
+    {
+        var json = ConvertYamlStringToJsonNode("""
+            omitted:
+            singleQuoted: ''
+            doubleQuoted: ""
+            """);
+
+        Assert.True(json["omitted"].IsJsonNullSentinel());
+        Assert.Equal(string.Empty, json["singleQuoted"]?.GetValue<string>());
+        Assert.Equal(string.Empty, json["doubleQuoted"]?.GetValue<string>());
+
+        var yaml = ConvertYamlNodeToString(json.ToYamlNode());
+        var roundTrip = ConvertYamlStringToJsonNode(yaml);
+        Assert.True(JsonNode.DeepEquals(json, roundTrip));
+    }
+
+    [Fact]
     public void ToYamlNode_StringValue_NotQuotedInYaml()
     {
         // Arrange

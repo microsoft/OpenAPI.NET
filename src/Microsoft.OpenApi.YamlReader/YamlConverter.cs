@@ -230,7 +230,7 @@ namespace Microsoft.OpenApi.YamlReader
             {
                 ScalarStyle.Plain when decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => JsonValue.Create(d),
                 ScalarStyle.Plain when bool.TryParse(value, out var b) => JsonValue.Create(b),
-                ScalarStyle.Plain when value is not null && YamlNullRepresentations.Contains(value) => (JsonValue)JsonNullSentinel.JsonNull.DeepClone(),
+                ScalarStyle.Plain when value is null or "" || YamlNullRepresentations.Contains(value) => (JsonValue)JsonNullSentinel.JsonNull.DeepClone(),
                 ScalarStyle.Plain => JsonValue.Create(value ?? string.Empty),
                 ScalarStyle.SingleQuoted or ScalarStyle.DoubleQuoted or ScalarStyle.Literal or ScalarStyle.Folded or ScalarStyle.Any => JsonValue.Create(value ?? string.Empty),
                 _ => throw new ArgumentOutOfRangeException(nameof(style)),
