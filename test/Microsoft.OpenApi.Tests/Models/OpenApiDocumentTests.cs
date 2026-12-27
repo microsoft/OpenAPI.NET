@@ -2474,7 +2474,7 @@ components:
                 Self = new Uri("https://example.org/api/openapi.json")
             };
 
-            var expected = @"openapi: '3.2.0'
+            var expected = @"openapi: '3.2.1'
 $self: https://example.org/api/openapi.json
 info:
   title: Self Property Test
