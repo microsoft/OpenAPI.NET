@@ -2,7 +2,7 @@
     post:
         requestBody:
             content:
-                application/json: null
+                application/json: {}
         responses: 
             200: 
                 description: Success

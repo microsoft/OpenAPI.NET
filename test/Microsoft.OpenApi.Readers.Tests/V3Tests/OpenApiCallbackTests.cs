@@ -39,7 +39,7 @@ namespace Microsoft.OpenApi.Readers.Tests.V3Tests
                                         {
                                             Content = new Dictionary<string, IOpenApiMediaType>
                                             {
-                                                ["application/json"] = null
+                                                ["application/json"] = new OpenApiMediaType()
                                             }
                                         },
                                         Responses = new OpenApiResponses
