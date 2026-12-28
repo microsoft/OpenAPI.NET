@@ -161,6 +161,12 @@ namespace Microsoft.OpenApi
                 .Replace("\t", "\\t")
                 .Replace("\"", "\\\"");
 
+            // The remaining control characters have no short form.
+            foreach (var c in value.Where(static c => c < '\x20').Distinct().ToArray())
+            {
+                value = value.Replace(c.ToString(), $"\\u{(int)c:x4}");
+            }
+
             return $"\"{value}\"";
         }
 
