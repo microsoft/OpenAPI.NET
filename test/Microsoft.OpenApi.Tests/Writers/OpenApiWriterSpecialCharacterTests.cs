@@ -25,6 +25,10 @@ namespace Microsoft.OpenApi.Tests.Writers
                 new[]{ "Test\"Test", "\"Test\\\"Test\""},
                 new[]{ "StringsWith\"Quotes\"", "\"StringsWith\\\"Quotes\\\"\""},
                 new[]{ "0x1234", "\"0x1234\""},
+                new[]{ "Test\0Test", "\"Test\\u0000Test\""},
+                new[]{ "Test\vTest", "\"Test\\u000bTest\""},
+                new[]{ "\u001b[1mTest\u001b[0m", "\"\\u001b[1mTest\\u001b[0m\""},
+                new[]{ "Test\\u001fTest\u001f", "\"Test\\\\u001fTest\\u001f\""},
             }
             from shouldBeTerse in shouldProduceTerseOutputValues
             select new object[] { inputExpected[0], inputExpected[1], shouldBeTerse };
