@@ -290,8 +290,7 @@ namespace Microsoft.OpenApi
                             !leftStringKeys.Add(leftKey) ||
                             !rightStringEntries.ContainsKey(leftKey))
                         {
-                            allKeysAreStrings = false;
-                            break;
+                            return false;
                         }
                     }
 
@@ -418,10 +417,9 @@ namespace Microsoft.OpenApi
             object value,
             out List<KeyValuePair<object, object?>> entries)
         {
-            entries = new List<KeyValuePair<object, object?>>();
-
             if (value is IDictionary dictionary)
             {
+                entries = new List<KeyValuePair<object, object?>>(dictionary.Count);
                 foreach (DictionaryEntry entry in dictionary)
                 {
                     if (entry.Key is null)
@@ -437,26 +435,96 @@ namespace Microsoft.OpenApi
 
             if (value is IReadOnlyDictionary<string, object?> readOnlyDictionary)
             {
-                foreach (var entry in readOnlyDictionary)
-                {
-                    entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
-                }
-
+                entries = CopyDictionaryEntries(readOnlyDictionary);
                 return true;
             }
 
             if (value is IDictionary<string, object?> genericDictionary)
             {
-                foreach (var entry in genericDictionary)
-                {
-                    entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
-                }
-
+                entries = CopyDictionaryEntries(genericDictionary);
                 return true;
             }
 
+            // Generic-only dictionary implementations are not necessarily also
+            // non-generic IDictionary implementations. Dispatch the value types
+            // used by the OpenAPI object model without reflection so trimming
+            // and NativeAOT can preserve the required interface implementations.
+            if (value is IReadOnlyDictionary<string, IOpenApiSchema> readOnlySchemas)
+            {
+                entries = CopyDictionaryEntries(readOnlySchemas);
+                return true;
+            }
+
+            if (value is IDictionary<string, IOpenApiSchema> schemas)
+            {
+                entries = CopyDictionaryEntries(schemas);
+                return true;
+            }
+
+            if (value is IReadOnlyDictionary<string, IOpenApiExtension> readOnlyExtensions)
+            {
+                entries = CopyDictionaryEntries(readOnlyExtensions);
+                return true;
+            }
+
+            if (value is IDictionary<string, IOpenApiExtension> extensions)
+            {
+                entries = CopyDictionaryEntries(extensions);
+                return true;
+            }
+
+            if (value is IReadOnlyDictionary<string, JsonNode> readOnlyNodes)
+            {
+                entries = CopyDictionaryEntries(readOnlyNodes);
+                return true;
+            }
+
+            if (value is IDictionary<string, JsonNode> nodes)
+            {
+                entries = CopyDictionaryEntries(nodes);
+                return true;
+            }
+
+            if (value is IReadOnlyDictionary<string, bool> readOnlyBooleans)
+            {
+                entries = CopyDictionaryEntries(readOnlyBooleans);
+                return true;
+            }
+
+            if (value is IDictionary<string, bool> booleans)
+            {
+                entries = CopyDictionaryEntries(booleans);
+                return true;
+            }
+
+            if (value is IReadOnlyDictionary<string, HashSet<string>> readOnlyStringSets)
+            {
+                entries = CopyDictionaryEntries(readOnlyStringSets);
+                return true;
+            }
+
+            if (value is IDictionary<string, HashSet<string>> stringSets)
+            {
+                entries = CopyDictionaryEntries(stringSets);
+                return true;
+            }
+
+            entries = null!;
             return false;
         }
+
+        private static List<KeyValuePair<object, object?>> CopyDictionaryEntries<TValue>(
+            IEnumerable<KeyValuePair<string, TValue>> dictionary)
+        {
+            var entries = new List<KeyValuePair<object, object?>>();
+            foreach (var entry in dictionary)
+            {
+                entries.Add(new KeyValuePair<object, object?>(entry.Key, entry.Value));
+            }
+
+            return entries;
+        }
+
         private static bool AreJsonSchemaReferencesEqual(
             JsonSchemaReference left,
             JsonSchemaReference right,
