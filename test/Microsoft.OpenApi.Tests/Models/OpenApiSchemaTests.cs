@@ -1,4 +1,4 @@
-﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT license.
 
 using System;
@@ -2873,6 +2873,414 @@ namespace Microsoft.OpenApi.Tests.Models
                 }
                 """;
             Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected32), JsonNode.Parse(actual32)));
+        }
+
+        [Fact]
+        public void Equals_ReturnsTrueForEquivalentSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Title = "Example",
+                Description = "A schema",
+                Type = JsonSchemaType.String
+            };
+
+            var right = new OpenApiSchema
+            {
+                Title = "Example",
+                Description = "A schema",
+                Type = JsonSchemaType.String
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(((object)left).Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_ReturnsFalseForDifferentSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Title = "First",
+                Type = JsonSchemaType.String
+            };
+
+            var right = new OpenApiSchema
+            {
+                Title = "Second",
+                Type = JsonSchemaType.String
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.NotEqual(left, right);
+        }
+
+        [Fact]
+        public void Equals_ComparesNestedSchemas()
+        {
+            var left = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        Description = "Person name"
+                    }
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        Description = "Person name"
+                    }
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_HandlesCyclicSchemaReferences()
+        {
+            var left = new OpenApiSchema();
+            left.Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["self"] = left
+            };
+
+            var right = new OpenApiSchema();
+            right.Properties = new Dictionary<string, IOpenApiSchema>
+            {
+                ["self"] = right
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+        [Fact]
+        public void Equals_ComparesCollectionsAcrossDifferentImplementations()
+        {
+            var left = new OpenApiSchema
+            {
+                Examples = new List<JsonNode> { JsonNode.Parse("1")! }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Examples = new JsonNode[] { JsonNode.Parse("1")! }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_UsesOrdinalComparisonForDictionaryKeys()
+        {
+            var left = new OpenApiSchema
+            {
+                Vocabulary = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Example"] = true
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Vocabulary = new Dictionary<string, bool>(StringComparer.Ordinal)
+                {
+                    ["example"] = true
+                }
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_UsesOrdinalComparisonForRequiredSets()
+        {
+            var left = new OpenApiSchema
+            {
+                Required = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "name" }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Required = new HashSet<string>(StringComparer.Ordinal) { "Name" }
+            };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ConsidersPropertiesOfDerivedSchemas()
+        {
+            var left = new CustomOpenApiSchema { CustomValue = "first" };
+            var right = new CustomOpenApiSchema { CustomValue = "second" };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ComparedJsonNodeExtensionsStructurally()
+        {
+            var left = new OpenApiSchema
+            {
+                Extensions = new Dictionary<string, IOpenApiExtension>
+                {
+                    ["x-data"] = new JsonNodeExtension(JsonNode.Parse(@"{""nested"":[1,2]}")!)
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Extensions = new Dictionary<string, IOpenApiExtension>
+                {
+                    ["x-data"] = new JsonNodeExtension(JsonNode.Parse(@"{""nested"":[1,2]}")!)
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ComparedSchemaReferencesStructurally()
+        {
+            var left = new OpenApiSchema
+            {
+                Items = new OpenApiSchemaReference("Pet")
+            };
+
+            var right = new OpenApiSchema
+            {
+                Items = new OpenApiSchemaReference("Pet")
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ComparedSchemaReferenceConstValues()
+        {
+            var leftReference = new OpenApiSchemaReference("Pet");
+            leftReference.Reference.Const = "cat";
+
+            var rightReference = new OpenApiSchemaReference("Pet");
+            rightReference.Reference.Const = "dog";
+
+            var left = new OpenApiSchema { Items = leftReference };
+            var right = new OpenApiSchema { Items = rightReference };
+
+            Assert.False(left.Equals(right));
+            Assert.False(right.Equals(left));
+        }
+        [Fact]
+        public void Equals_HandlesGenericDictionariesWithDifferentInsertionOrder()
+        {
+            IDictionary<string, object> leftMetadata = new System.Dynamic.ExpandoObject();
+            leftMetadata["first"] = "one";
+            leftMetadata["second"] = "two";
+
+            IDictionary<string, object> rightMetadata = new System.Dynamic.ExpandoObject();
+            rightMetadata["second"] = "two";
+            rightMetadata["first"] = "one";
+
+            var left = new OpenApiSchema { Metadata = leftMetadata };
+            var right = new OpenApiSchema { Metadata = rightMetadata };
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_HandlesSelfReferentialGenericDictionaries()
+        {
+            IDictionary<string, object> leftMetadata = new System.Dynamic.ExpandoObject();
+            IDictionary<string, object> rightMetadata = new System.Dynamic.ExpandoObject();
+
+            var left = new OpenApiSchema { Metadata = leftMetadata };
+            var right = new OpenApiSchema { Metadata = rightMetadata };
+
+            leftMetadata["self"] = left;
+            rightMetadata["self"] = right;
+
+            Assert.True(left.Equals(right));
+            Assert.True(right.Equals(left));
+        }
+
+        [Fact]
+        public void Equals_ProducesEqualHashCodesForEquivalentCollectionValues()
+        {
+            var left = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                },
+                Required = new HashSet<string> { "name" },
+                Enum = new List<JsonNode>
+                {
+                    JsonValue.Create("one")!,
+                    JsonValue.Create("two")!
+                }
+            };
+
+            var right = new OpenApiSchema
+            {
+                Properties = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["name"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                },
+                Required = new HashSet<string> { "name" },
+                Enum = new List<JsonNode>
+                {
+                    JsonValue.Create("one")!,
+                    JsonValue.Create("two")!
+                }
+            };
+
+            Assert.True(left.Equals(right));
+            Assert.Equal(left.GetHashCode(), right.GetHashCode());
+        }
+
+
+        [Fact]
+        public void Equals_InteroperatesBetweenListsAndArrays()
+        {
+            var listSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["values"] = new List<string> { "a", "b" } }
+            };
+            var arraySchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["values"] = new[] { "a", "b" } }
+            };
+            Assert.True(listSchema.Equals(arraySchema));
+            Assert.True(arraySchema.Equals(listSchema));
+        }
+
+        [Fact]
+        public void Equals_DoesNotCompareSetsWithOrderedSequences()
+        {
+            var ascending = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new SortedSet<string> { "a", "b" }
+                }
+            };
+
+            var descending = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new SortedSet<string>(Comparer<string>.Create(
+                        (left, right) => StringComparer.Ordinal.Compare(right, left)))
+                    { "a", "b" }
+                }
+            };
+
+            var sequence = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new List<string> { "a", "b" }
+                }
+            };
+
+            Assert.True(ascending.Equals(descending));
+            Assert.False(ascending.Equals(sequence));
+            Assert.False(sequence.Equals(ascending));
+            Assert.False(descending.Equals(sequence));
+        }
+
+        [Fact]
+        public void Equals_DoesNotCompareDictionariesWithOrderedSequences()
+        {
+            var dictionary = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new Dictionary<string, object>
+                    {
+                        ["a"] = "one",
+                        ["b"] = "two"
+                    }
+                }
+            };
+
+            var sequence = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object>
+                {
+                    ["values"] = new List<KeyValuePair<string, object>>
+                    {
+                        new("a", "one"),
+                        new("b", "two")
+                    }
+                }
+            };
+
+            Assert.False(dictionary.Equals(sequence));
+            Assert.False(sequence.Equals(dictionary));
+        }
+
+        [Fact]
+        public void Equals_ComparesDifferentDictionaryImplementationsConsistently()
+        {
+            IDictionary<string, object> expando = new System.Dynamic.ExpandoObject();
+            expando["first"] = "one";
+            expando["second"] = "two";
+
+            var genericDictionary = new Dictionary<string, object>
+            {
+                ["second"] = "two",
+                ["first"] = "one"
+            };
+
+            var hashtable = new System.Collections.Hashtable
+            {
+                ["first"] = "one",
+                ["second"] = "two"
+            };
+
+            var expandoSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = expando }
+            };
+            var genericSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = genericDictionary }
+            };
+            var hashtableSchema = new OpenApiSchema
+            {
+                Metadata = new Dictionary<string, object> { ["nested"] = hashtable }
+            };
+
+            Assert.True(expandoSchema.Equals(genericSchema));
+            Assert.True(genericSchema.Equals(expandoSchema));
+            Assert.True(genericSchema.Equals(hashtableSchema));
+            Assert.True(hashtableSchema.Equals(genericSchema));
+            Assert.True(expandoSchema.Equals(hashtableSchema));
+            Assert.True(hashtableSchema.Equals(expandoSchema));
+        }
+        private sealed class CustomOpenApiSchema : OpenApiSchema
+        {
+            public string CustomValue { get; set; }
         }
 
         private OpenApiSchema CreateNullableEnumSchema()
