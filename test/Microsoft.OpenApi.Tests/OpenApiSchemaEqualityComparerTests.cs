@@ -195,6 +195,36 @@ public class OpenApiSchemaEqualityComparerTests
     }
 
     [Fact]
+    public void Equals_GenericOnlyReadOnlyDictionariesWithTypedValues_AreEqual()
+    {
+        var left = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new GenericOnlyReadOnlyDictionary<string, IOpenApiSchema>(
+                    new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["first"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                    })
+            }
+        };
+
+        var right = new OpenApiSchema
+        {
+            Metadata = new Dictionary<string, object>
+            {
+                ["values"] = new GenericOnlyReadOnlyDictionary<string, IOpenApiSchema>(
+                    new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["first"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                    })
+            }
+        };
+
+        Assert.True(OpenApiSchemaEqualityComparer.Instance.Equals(left, right));
+    }
+
+    [Fact]
     public void Equals_DictionariesWithOrdinalDuplicateStringKeys_UsesOneToOneMatching()
     {
         var leftValues = new Dictionary<string, object>(ReferenceEqualityComparer.Instance)
